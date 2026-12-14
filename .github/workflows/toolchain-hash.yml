@@ -1,0 +1,98 @@
+name: toolchain-hash
+
+# Measure (and optionally re-host) a toolchain archive pinned in matrix.json.
+#
+# Why a workflow does this: the hash has to be produced where the download works.
+# On 2026-12-14 the dev host's egress to SourceForge started returning HTTP 403 on
+# every mirror - including the QTS kernel archive that had downloaded fine the same
+# morning - so the aarch64 SDK went into matrix.json unpinned, and its sha256 could
+# only be measured on a runner. With `upload: true` the archive also lands in this
+# repo's own 'toolchain-assets' release, which is what let the armv7 Linaro 4.8
+# tarball survive releases.linaro.org dying: pin our URL, keep the upstream one in
+# toolchain.urls as the fallback, and the build stops depending on a third party's
+# hosting.
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "matrix target whose toolchain to hash"
+        required: true
+        default: "arm64-5.10.60-qnap-4k"
+      upload:
+        description: "also upload the archive to the toolchain-assets release"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  hash:
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+      # gh does not read ACTIONS_TOKEN: outside an actions-triggered step it
+      # refuses with "set the GH_TOKEN environment variable" (measured: the
+      # re-host step of run 49235743523 exited 4 on exactly this, after the
+      # download and hashing had already succeeded). permissions: contents:write
+      # above is what makes this token able to upload a release asset.
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: read the pin
+        id: pin
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          python3 - <<'PY' > "$GITHUB_OUTPUT"
+          import json, os, sys
+          from urllib.parse import unquote, urlsplit
+          tid = os.environ["TARGET"]
+          rows = json.load(open("matrix.json", encoding="utf-8"))["targets"]
+          row = next((r for r in rows if r["id"] == tid), None)
+          if row is None:
+              sys.exit("unknown target id: %s (have: %s)" % (tid, ", ".join(r["id"] for r in rows)))
+          tc = row.get("toolchain", {})
+          if tc.get("mode") not in ("tarball", "tarballs"):
+              sys.exit("%s: toolchain.mode=%r, nothing to download" % (tid, tc.get("mode")))
+          urls = tc.get("urls") or []
+          if not urls:
+              sys.exit("%s: no toolchain.urls" % tid)
+          name = tc.get("name") or unquote(urlsplit(urls[0]).path.rsplit("/", 1)[-1])
+          print("url=%s" % urls[0])
+          print("name=%s" % name)
+          print("pinned=%s" % (tc.get("sha256") or "none"))
+          PY
+          cat "$GITHUB_OUTPUT"
+      - name: download
+        run: |
+          curl -fL --retry 3 --retry-delay 10 -o '${{ steps.pin.outputs.name }}' '${{ steps.pin.outputs.url }}'
+          ls -l '${{ steps.pin.outputs.name }}'
+      - name: hash
+        run: |
+          sha256sum '${{ steps.pin.outputs.name }}' | tee toolchain-sha256.txt
+          printf '%s\n' "target   : ${{ inputs.target }}" \
+                        "archive  : ${{ steps.pin.outputs.name }}" \
+                        "measured : $(cut -d' ' -f1 toolchain-sha256.txt)" \
+                        "in matrix: ${{ steps.pin.outputs.pinned }}" | tee -a toolchain-sha256.txt
+          echo "::notice::sha256 $(cut -d' ' -f1 toolchain-sha256.txt)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-sha256
+          path: toolchain-sha256.txt
+          retention-days: 90
+      - name: re-host
+        if: ${{ inputs.upload }}
+        run: |
+          gh release upload toolchain-assets '${{ steps.pin.outputs.name }}' --clobber
+          gh release view toolchain-assets --json assets \
+            --jq '.assets[] | "\(.name)  \(.size)B  \(.downloadCount) downloads"'

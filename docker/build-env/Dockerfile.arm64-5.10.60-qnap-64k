@@ -1,0 +1,30 @@
+# build-env: arm64-5.10.60-qnap-64k (5.10.60-qnap)
+# aarch64 5.10.60-qnap with 64 KB kernel pages (kernel_cfg TS-X35EU)
+# Same kernelrelease as the 4 KB row and as the x86_64 row: only the abiKey differs, which
+# is why this is its own image and its own payload directory.
+# All version pins (kernel archive, checksums, kernel_cfg path, toolchain URL)
+# live in matrix.json; this file only provides the OS.
+FROM ubuntu:20.04
+
+# gcc-9 host tools: new enough for the linux-5.10 tree and for running QNAP's arm64
+# SDK, old enough that the tree's host tools do not hit gcc-10's -fno-common
+# breakage (that is why the armv7 4.2 image is on jessie instead).
+ENV DEBIAN_FRONTEND=noninteractive
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      build-essential bc bison flex libssl-dev libelf-dev \
+      kmod cpio rsync xz-utils curl ca-certificates python3; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY matrix.json /opt/matrix.json
+COPY scripts /opt/scripts
+WORKDIR /opt
+
+RUN bash /opt/scripts/fetch-target-artifacts.sh arm64-5.10.60-qnap-64k /opt \
+ && bash /opt/scripts/prepare-kernel-tree.sh arm64-5.10.60-qnap-64k \
+ && rm -rf /opt/archives /var/lib/apt/lists/*
+
+LABEL io.r8152.build-env="arm64-5.10.60-qnap-64k"
+# CI override: mount the checkout at /src (see scripts/build-target.sh)
+ENV R8152_KERNELDIR=/opt/kernel

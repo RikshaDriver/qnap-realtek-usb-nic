@@ -1,0 +1,119 @@
+name: upstream-release-watch
+
+# Daily: is there a newer wget/realtek-r8152-linux release than matrix.json
+# tracks? If yes, open (or refresh) ONE labelled issue for the sync agent,
+# with the Realtek.com page's claim as a secondary signal. Never edits code.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "detect only, do not open an issue"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Detect
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tracked="$(python3 -c 'import json;print(json.load(open("matrix.json"))["driver"]["trackedRef"])')"
+          latest="$(gh api repos/wget/realtek-r8152-linux/releases/latest --jq .tag_name)"
+          echo "tracked=$tracked"
+          echo "latest=$latest"
+          newer="$(printf '%s\n%s\n' "${tracked#v}" "${latest#v}" | sort -V | head -n1)"
+          is_newer="no"
+          [ "$newer" != "${latest#v}" ] && is_newer="yes"
+          # Realtek's own page (downloadid links are static HTML): best-effort.
+          realtek_note="Realtek.com download page scrape failed"
+          if page="$(curl -fsSL --connect-timeout 20 --max-time 60 -A 'Mozilla/5.0' 'https://www.realtek.com/download/List?cate_id=585' 2>/dev/null)"; then
+            rt_ver="$(printf '%s' "$page" | grep -oiE 'Linux Driver[^<]*[0-9]+\.[0-9]+\.[0-9]+' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n1 || true)"
+            rt_date="$(printf '%s' "$page" | grep -oE '20[0-9]{2}/[0-9]{2}/[0-9]{2}' | sort | tail -n1 || true)"
+            realtek_note="Realtek.com lists Linux driver ${rt_ver:-?} (${rt_date:-date?})"
+          fi
+          echo "is_newer=$is_newer" >> "$GITHUB_OUTPUT"
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "tracked=$tracked" >> "$GITHUB_OUTPUT"
+          {
+            echo "realtek_note<<RT_EOF"
+            echo "$realtek_note"
+            echo "RT_EOF"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "summary<<SUM_EOF"
+            echo "- tracked: \`$tracked\`"
+            echo "- upstream latest: \`$latest\` (newer: $is_newer)"
+            echo "- $realtek_note"
+            echo "SUM_EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Summary
+        run: printf '%s\n' "${{ steps.detect.summary }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Open sync issue
+        if: steps.detect.outputs.is_newer == 'yes' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.detect.outputs.latest }}
+          TRACKED: ${{ steps.detect.outputs.tracked }}
+          REALTEK_NOTE: ${{ steps.detect.outputs.realtek_note }}
+        run: |
+          set -euo pipefail
+          existing="$(gh issue list --repo "$GITHUB_REPOSITORY" --label upstream-sync --state open \
+                      --search "$LATEST in:title" --json number --jq '.[0].number // ""')"
+          if [ -n "$existing" ]; then
+            echo "open issue #$existing already tracks $LATEST"
+            exit 0
+          fi
+          body="$(printf '%s\n' \
+            "Realtek/wget published \`$LATEST\`; matrix.json still builds \`$TRACKED\`." \
+            "" \
+            "Secondary signal: $REALTEK_NOTE" \
+            "" \
+            "## Procedure" \
+            "" \
+            "Follow \`.github/skills/realtek-upstream-sync/SKILL.md\` (orient → import →" \
+            "replay → reconcile → verify → PR). Everything it needs is in-repo:" \
+            "" \
+            "- registry: \`driver/local-fixes/fixes.json\` (paths are relative to \`driver/\`)" \
+            "- scripts: \`scripts/import-upstream.sh\` → \`scripts/apply-local-fixes.sh\` →" \
+            "  \`scripts/check-local-fixes.sh\` → \`scripts/refresh-patches.sh\`" \
+            "- after the driver bumps, update in the same PR: \`matrix.json\` →" \
+            "  \`driver.version\` + \`driver.trackedRef\` (release.yml refuses a tag that" \
+            "  disagrees with it)" \
+            "- verification: open a PR; \`ci.yml\` builds the full matrix in the" \
+            "  build-env images and runs the vermagic gates" \
+            "" \
+            'agent_assignment: {"customAgent": "realtek-upstream-sync", "agentAssignee": "Copilot"}' \
+            "" \
+            "When the sync PR merges and CI is green, cut \`v<new-version>-r1\` to publish." \
+            )"
+          if ! gh issue create --repo "$GITHUB_REPOSITORY" \
+                 --title "Sync r8152 driver to $LATEST" \
+                 --body "$body" --label upstream-sync \
+                 --assignee 'copilot-swe-agent[bot]'; then
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "Sync r8152 driver to $LATEST" \
+              --body "$body" --label upstream-sync || true
+            echo "::warning::could not assign copilot-swe-agent[bot] - is Copilot coding agent enabled for this repo?"
+          fi

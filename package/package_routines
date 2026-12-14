@@ -1,0 +1,29 @@
+#!/bin/sh
+# package_routines - QDK package hook file, sourced by qinstall.sh during
+# install/remove (NOT during start/stop). QDK-era QTS exports SYS_QPKG_DIR,
+# CMD_* paths and the qpkg.cfg keys here; do NOT rely on QSDK-era variables
+# like QPKG_SHARE_DIR (not set by QDK 2.5.4 - see docs/references/qdk-notes.md
+# §4.3). Keep this file POSIX sh, LF endings.
+#
+# All the real work lives in shared/RealtekUSBNIC.sh (service contract:
+# start|stop|restart|remove) so the same logic can be exercised on a device
+# by calling the script directly, without reinstalling the package.
+# Install stays deliberately dumb: copy files, never fail here because of a
+# kernel mismatch - the service script decides module compatibility at start.
+
+pkg_pre_install() {
+    return 0
+}
+
+pkg_install() {
+    return 0
+}
+
+pkg_post_install() {
+    # Best-effort first load; never fail the install over it (an unsupported
+    # kernel must still install cleanly, log why, and keep the stock driver).
+    if [ -n "$SYS_QPKG_DIR" ] && [ -f "$SYS_QPKG_DIR/RealtekUSBNIC.sh" ]; then
+        sh "$SYS_QPKG_DIR/RealtekUSBNIC.sh" start || true
+    fi
+    return 0
+}

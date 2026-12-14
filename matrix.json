@@ -1,0 +1,946 @@
+{
+  "schemaVersion": 1,
+  "_comment": [
+    "Build matrix: the only source of truth for kernel/toolchain/config/vermagic/",
+    "image facts. The build key is (kernel, toolchain, config) - NEVER 'QTS version':",
+    "all QTS 5.0/5.1/5.2 on one platform line share one kernel (the TS-431P still",
+    "runs 4.2.8 under QTS 5.2.x), so one build covers a whole firmware range.",
+    "Consumers: scripts/matrix.py (single reader), scripts/fetch-target-artifacts.sh,",
+    "scripts/build-target.sh, scripts/verify-artifacts.sh, docker/build-env/Dockerfile.*,",
+    ".github/workflows/*. Scripts read this file through scripts/matrix.py only.",
+    "status: built-only = builds + gates green, never loaded on a NAS.",
+    "        toolchain-verified = compiler string confirmed from a real device capture.",
+    "        verified-on-device = module loaded and passed on a real NAS (needs",
+    "        vermagic pinned + deviceEvidence). Do not advertise above your status.",
+    "vermagic: null = not pinned yet; verify-artifacts records the actual string and",
+    "CI posts it, then it gets pinned here from a device capture before status rises."
+  ],
+  "driver": {
+    "version": "2.22.1",
+    "upstreamRepo": "wget/realtek-r8152-linux",
+    "trackedRef": "v2.22.1.20261021",
+    "sourceDir": "driver"
+  },
+  "package": {
+    "name": "RealtekUSBNIC",
+    "displayName": "Realtek USB NIC Driver",
+    "qdkImage": "openeuler/qdk:2.5.4-oe2403sp4",
+    "signing": "unsigned (document 'Allow unsigned apps'; see docs/qpkg-lifecycle.md)"
+  },
+  "targets": [
+    {
+      "id": "armv7-4.2.8-alpine",
+      "arch": "arm",
+      "crossCompile": "arm-linux-gnueabihf-",
+      "releaseLabel": "QTS-5.x_linux-4.2_arm7_32",
+      "qdkArch": "arm-x41",
+      "qdkArchEvidence": "QDK qinstall.sh assign_arch maps uname -m armv7l -> arm-x41; the arm-x31 payload header actively rejects ARM_AL (Annapurna Alpine) platforms. (verified against QDK qinstall.sh - see docs/references/qdk-notes.md)",
+      "kernelrelease": "4.2.8",
+      "abi": {
+        "arch": "armv7",
+        "pageSizeKb": 4,
+        "unameM": "armv7l",
+        "payloadKey": "armv7-4k",
+        "note": "The kernelrelease is not the ABI. Scanned 2026-12-14, all 58 kernel_cfg configs in the QTS 5.2.3 GPL drop: linux-4.2-arm has SIX platform configs spanning TWO ABIs - 4KB+HIGHMEM=n (QB-103, TS-X41) and 32KB+HIGHMEM=y (TS-531P, TS-X31P2, TS-X31X, TS-X35) - and linux-4.2-arm64 adds two more (4KB: TS-X28A, TS-XA28A; 64KB: TS-X32, TS-X35A), so '4.2.8' alone names four different module ABIs. Page size is not in vermagic and not in uname -r, but it changes MAX_SKB_FRAGS (65536/PAGE_SIZE+1: 17 at 4KB, clamped to 16 at 32KB) and therefore sizeof(skb_shared_info) and the address skb_shinfo() computes: wrong page size loads silently and misparses skbs, wrong HIGHMEM fails loudly on page_address (r14). Enforced twice: scripts/abi.py gate runs inside prepare-kernel-tree.sh (bake fails if the chosen kernel_cfg disagrees with this block) and package/shared/RealtekUSBNIC.sh recomputes the key on the box from uname -m + KernelPageSize in /proc/self/smaps. Device side of this row: KernelPageSize 4 kB, CONFIG_ARM_PAGE_SIZE_4KB=y, LARGE_SHIFT=12, # CONFIG_HIGHMEM is not set, one zone and no ZONE_HIGHMEM in /proc/zoneinfo, MemTotal/present_pages 4001 B."
+      },
+      "vermagic": "4.2.8 SMP mod_unload ARMv7 p2v8",
+      "vermagicProvenance": "measured, not guessed: the r14 module carrying exactly this vermagic got PAST check_modinfo on the TS-431P and only died later in symbol resolution ('Unknown symbol page_address'). The kernel rejects a vermagic mismatch with -ENOEXEC ('version magic ... should be ...') before it resolves anything, so the running kernel's own MODULE_VERMAGIC is this string. Capture 2026-12-14, QPKG RealtekUSBNIC.log 15:59:31 + dmesg.",
+      "make": {
+        "arch": "arm",
+        "crossCompile": "arm-linux-gnueabihf-",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:armv7-4.2.8-alpine",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-4.2",
+          "treePath": "GPL_QTS/src/linux-4.2"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X41/linux-4.2-arm.config",
+          "cfgNote": "Chosen by ABI, not by name. There is no kernel_cfg/TS-431P: the GPL drop names platforms, not SKUs (it has QB-103, TS-X41, TS-X31X, TS-X31P2, TS-X35, TS-531P for arm 4.2, and TS-X41/X31X/X31P2/X35 are ALL CONFIG_ARCH_ALPINE=y armv7 - the same SoC family, so the old TS-X31X pick was plausible and wrong). Three identifiers on the box, do not mix them up: /etc/model.conf MODEL = TS-431P is the retail name (the boot banner prints it too); uLinux.conf [System] Model = Internal Model = TS-X41 is QNAP's internal model code and the naming kernel_cfg/ uses; /etc/platform.conf Platform = ARM_AL is the QDK platform id - and QDK's own arm-x31 payload header REJECTS ARM_AL machines while mapping armv7l to arm-x41 (docs/references/qdk-notes.md), i.e. QNAP's tooling also says this box is not in the x31 family. cpuinfo: 'Annapurna Labs Alpine AL212 Dual-core ARM Cortex-A15'. Diffed flag by flag against the device's own /proc/config.gz, counting only ABI-relevant flags: TS-X41 0 differences, QB-103 0, TS-X31X 4, TS-X31P2 4, TS-X35 4, TS-531P 4 - the four being ARM_PAGE_SIZE_4KB (device y), ARM_PAGE_SIZE_32KB (n), ARM_PAGE_SIZE_LARGE_SHIFT (12) and HIGHMEM (n); /proc/zoneinfo confirms one single zone, no ZONE_HIGHMEM. So TS-X41 is this box's config (QB-103 would build an equally loadable module but is a different board); TS-X31X is a 32KB-page HIGHMEM=y family, which is what killed r14 ('Unknown symbol page_address') and would have been a page-size mismatch on top. Total line counts are noise (130+ either way) because QTS trims IKCONFIG - compare flags. Re-key with the device's /proc/config.gz whenever this row moves."
+        },
+        "configTweaks": [
+          "-d CONFIG_HIGHMEM"
+        ],
+        "configNote": "A pin, not a correction: kernel_cfg/TS-X41 already ships CONFIG_HIGHMEM=n, and this row's identity is the measured device config (Alpine, 1 GB RAM, no highmem). HIGHMEM is the switch that decides whether page_address exists as a symbol at all - =y: a function exported from mm/highmem.c (built under HASHED_PAGE_VIRTUAL); =n: a macro (include/linux/mm.h -> lowmem_page_address). A module built =y and loaded on a =n kernel dies at insmod with 'r8152: Unknown symbol page_address (err 0)', which is exactly what r14 did (callsites: r8152.c:2627, compatibility.h:505). No build-side gate can catch a config mismatch here (no Module.symvers in the linux-4.2 GPL drop, no CONFIG_MODVERSIONS on the QTS kernel), so: the tweak documents what the row targets, prepare-kernel-tree.sh records the config-sensitive flags into out/<id>/build-info.json (buildEnv.kernelConfig), and package/shared/RealtekUSBNIC.sh pre-flights those symbols against /proc/kallsyms before it rmmods the driver that may be carrying the network - loud refusal, never silent corruption.",
+        "shaProvenance": "sha256 measured off the actual download streams 2026-12-14; one QTS 5.2.3 drop now feeds both QTS rows",
+        "_switch": "Moved off GPL_QTS-5.0.0-20211101 (sha 06f2693f..., CI-verified) on owner instruction 2026-12-14: the 5.2.3 drop contains the same GPL_QTS/src/linux-4.2 (Makefile = 4.2.8) and a FULL set of per-platform linux-4.2-arm.config files (this row uses TS-X41, the device's own platform, 112,388 B, CONFIG_LOCALVERSION=\"\" -> kernelrelease 4.2.8, CONFIG_MODVERSIONS unset, CONFIG_SMP=y, PREEMPT_NONE=y) from the Feb 2025 generation, much closer to the device kernel rebuilt Nov 2026. Neither drop ships Module.symvers/.config for linux-4.2 (both archives scanned 2026-12-14), so the switch loses nothing."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.bz2"
+        ],
+        "sha256": "174288d90d10474306cd96fb63895e47a3c3e3925b7f743a4779d77b58b1ea97",
+        "shaProvenance": "measured 2026-12-14 on the owner's original 2013-era .bz2 distribution, re-hosted as this repo's 'toolchain-assets' release because releases.linaro.org is dead upstream; this is the exact toolchain generation the device kernel was built with (see deviceEvidence procVersion)",
+        "md5": "07bf50a5192b9bbee4814fbfa30fcdd0",
+        "md5Provenance": "measured on the same re-hosted .bz2; the historical launchpad pin (17ade555...) is the .xz variant of identical content",
+        "hostNotes": "32-bit x86 host binaries (ELF32 verified on the archive): the armv7 image installs dpkg --add-architecture i386 + libc6:i386 libstdc++6:i386 zlib1g:i386; unpacked to /opt/toolchain.",
+        "_retired": {
+          "urls": [
+            "https://releases.linaro.org/archive/13.10/components/toolchain/binaries/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.xz",
+            "https://launchpad.net/linaro-toolchain-binaries/trunk/2013.10/+download/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.xz"
+          ],
+          "md5": "17ade5558d9294cabb573b8b31f55b11"
+        }
+      },
+      "firmware": {
+        "qts": [
+          "4.5.x",
+          "5.0.x",
+          "5.1.x",
+          "5.2.x"
+        ],
+        "models": [
+          "TS-431P (measured: /etc/model.conf MODEL=TS-431P, uLinux.conf Internal Model=TS-X41, Alpine AL212)",
+          "TS-x31P family boxes on the same 4KB / HIGHMEM=n Alpine 4.2.8 build"
+        ],
+        "modelsNote": "Two families share kernelrelease 4.2.8 on armv7, both Alpine: 4KB+HIGHMEM=n (kernel_cfg TS-X41, QB-103 - this row) and 32KB+HIGHMEM=y (TS-X31X, TS-X31P2, TS-X35, TS-531P). So TS-431P2/TS-231P2 are NOT claimed here: kernel_cfg/TS-X31P2 is the 32KB family, so those boxes probably need their own row - capture their ABI block with scripts/capture-device-profile.sh (page size, zones, page_address count of the stock module) before promising them anything. A 4KB module also LOADS on a 32KB kernel without complaining, which is the dangerous direction. Neither family covers the 4.2.8 x86_64 boxes (TS-251 family): this row's module is armv7 and the loader selects by uname -r alone, so a 4.2.8 x86_64 NAS gets 'Exec format error' (handled: WARN + stock driver kept) until an x86_64-4.2.8 row exists. On this box 'stock driver kept' is not a working NIC state either - the in-tree 4.2.8 r8152 predates RTL8156."
+      },
+      "status": "verified-on-device",
+      "deviceEvidence": [
+        {
+          "captured": "2026-12-14",
+          "device": "user TS-431P (QTS 5.2.x)",
+          "uname": "4.2.8",
+          "procVersion": "Linux version 4.2.8 (root@mini-builder-05) (gcc version 4.8.2 20131014 (prerelease) (crosstool-NG linaro-1.13.1-4.8-2013.10 - Linaro GCC 2013.10) ) #2 SMP Sat Nov 14 05:14:56 CST 2026",
+          "matches": "kernel 4.2.8 + Linaro 4.8-2013.10 == this row's pin; note QNAP rebuilt the 4.2.8 kernel Nov 2026 under QTS 5.2.x - kernel keyed to platform, not QTS version"
+        },
+        {
+          "captured": "2026-12-14",
+          "device": "user TS-431P (QTS 5.2.x) @10.0.1.10, boot at uptime 611s",
+          "uname": "4.2.8",
+          "procVersion": "as row above (same boot)",
+          "matches": "FAILED load, and it was the config not the source: insmod of modules/4.2.8/r8152.ko (r14, sha ac3b1d37...) -> 'unknown symbol in module or invalid parameter'; dmesg 'r8152: Unknown symbol page_address (err 0)'. Vermagic passed (see vermagicProvenance), so the only difference left was CONFIG_HIGHMEM - the shipped .ko holds an undefined reference to page_address (ELF .symtab, checked locally), which a HIGHMEM=n kernel never exports. The service script's fallback re-inserted the stock module ('usbcore: registered new interface driver r8152'), so the NIC stayed up on the stock driver.",
+          "notes": "Root cause was the row's config, not the source. The rebuilt module (TS-X41 config + HIGHMEM pin) must load and pass on this box before status rises."
+        },
+        {
+          "captured": "2026-12-14",
+          "device": "user TS-431P @10.0.1.10 - platform id 'TS-X41', armv7l, Annapurna Alpine, MemTotal 1024284 kB",
+          "uname": "4.2.8 #2 SMP Nov 14 2026, built by root@mini-builder-05 with Linaro 4.8-2013.10",
+          "procVersion": "same boot as the entries above; /proc/config.gz IS present on this QTS (3398 entries - QNAP trims IKCONFIG, so compare by flag, not by diff size)",
+          "matches": "CONFIG_HIGHMEM is not set, CONFIG_ARM_LPAE=y, CONFIG_SMP=y, CONFIG_PREEMPT_NONE=y, CONFIG_MODVERSIONS is not set, CONFIG_MODULE_UNLOAD=y, CONFIG_LOCALVERSION=\"\", CONFIG_ARM_PAGE_SIZE_4KB=y (PAGE_SHIFT 12). page_address is absent from a full /proc/kallsyms (59810 symbols, printk present) - not merely unexported. QNAP's own /lib/modules/4.2.8/r8152.ko (in-tree 4.2 driver, vermagic '4.2.8 SMP mod_unload ARMv7 p2v8') references page_address zero times, which is the same conclusion reached from a module that does load here.",
+          "notes": "Two ABI mismatches in the old TS-X31X config, both invisible to vermagic: HIGHMEM (the missing symbol) and ARM_PAGE_SIZE_32KB vs the device's 4KB. Attached NIC is 0bda:8156 (RTL8156 2.5G) and it had NO netdev while nothing was loaded - the in-tree 4.2.8 r8152 predates RTL8156, so 'keep the stock driver' is not a working state on this box; this row's module is the only thing that brings it up. The new pre-flight was exercised on-device against the broken r14 module: status -> 'symbols: this kernel does NOT export: page_address -> insmod would fail'; start -> WARN + refuse, no rmmod, stock state untouched."
+        },
+        {
+          "captured": "2026-12-14",
+          "device": "user TS-431P (QTS 5.2.11.3683-20261114) @10.0.1.10",
+          "artifact": "armv7-4.2.8-alpine build of commit b33613b (CI run 49221903666, TS-X41 config + HIGHMEM pin): sha256 f37bdfce271596c76f56af562aa6ba0ca491282cef175628fd5202e40ec91a79, vermagic '4.2.8 SMP mod_unload ARMv7 p2v8', srcversion 12AFC510B9E313DA2C3DE54, modversion v2.22.1 (2026-06-03). build-info.json kernelConfig records source=GPL_QTS/kernel_cfg/TS-X41/linux-4.2-arm.config, HIGHMEM=n.",
+          "load": "insmod OK, no unknown symbols. Its external symbol references are exactly the r14 set minus page_address, plus mem_map and __pv_phys_pfn_offset, which is what lowmem_page_address() inlines to when CONFIG_HIGHMEM=n; both resolve on this kernel.",
+          "nic": "0bda:8156 claimed on 2-4:1.0 -> eth2: 'r8152 2-4:1.0 eth2: v2.22.1 (2026-06-03)' at uptime 363s, 'carrier on' at 366s, speed=2500 duplex=full operstate=up mac=02:00:00:00:00:01. QTS noticed it itself (net_event_setup.sh rename_trct_nic, 'interfaces: eth2 flags = 1043' = UP|RUNNING|MULTICAST).",
+          "reboot": "full reboot of the owner's box, not a simulation: QTS loaded its own in-tree r8152 at 7.8s (which gives the RTL8156 nothing), then the package's service script ran at 362s - 'unloaded previously loaded r8152' -> 'loaded our r8152 for 4.2.8 (srcversion 12AFC510B9E313DA2C3DE54)' - and the module in the QPKG dir hashes to the sha256 above. NIC up at 2.5G with no manual step.",
+          "caveat": "srcversion hashes the SOURCE only, so the broken r14 build and this one share 12AFC510B9E313DA2C3DE54: it identifies the driver, never the build. Artifact identity is the sha256, and RealtekUSBNIC.sh's 'already loaded' comparison is therefore config-blind."
+        },
+        {
+          "captured": "2026-12-14",
+          "device": "user TS-431P (QTS 5.2.11.3683) @10.0.1.10, fresh boot (uptime 429s at check)",
+          "artifact": "armv7-4.2.8-alpine build of commit 2ea46b0 (CI run 49254937664): sha256 e95576db8a789783c508679e1401f44a95356ffa885cfdbf77cbda836a6a0428, srcversion 30164706D783D969308416B, vermagic '4.2.8 SMP mod_unload ARMv7 p2v8'. build-info.json now names its own source (source.commit, source.ref), which is what makes a line like this auditable without a git checkout.",
+          "load": "sha256 verified byte-exact on the box before loading (e95576db...); insmod OK, /sys/module/r8152/srcversion == 30164706D783D969308416B, eth2 carrier=1 speed=2500 mtu=4074 with its address kept, RX 2.35 Gbps and TX 0.37/0.44 under the post-swap QTS storm. Installed payload restored afterwards (srcversion 12AFC510..., TX 1.31/1.29, RX 2.45, 0% packet loss).",
+          "reboot": "second full reboot of the owner's box: dmesg 'r8152 2-4:1.0 eth2: v2.22.1 (2026-06-03)' at uptime 365s with no manual step; RealtekUSBNIC.sh status reporting loaded srcversion == payload srcversion and 'symbols: config-sensitive ones all exported by this kernel'; QTS brought back 10.0.1.101/24, mtu 4074, 2500/full by itself. Post-boot baseline: TX 1.54/1.58/1.55 Gbps, RX 2.45/2.45 Gbps.",
+          "matches": "the module main builds today is the same CODE as the device-verified r1 artifact: section by section, .text, .init.text, .rodata, .data, .ARM.exidx and .gnu.linkonce.this_module are byte-identical, and .modinfo differs in exactly one line (srcversion) plus the build-id. So the sha256 moving f37bdfce -> e95576db after the linkmode compat fix is a metadata change, not a behaviour change - and it is also why deviceEvidence names an artifact sha and never srcversion alone.",
+          "notes": "The .modinfo alias lines are not emitted in a stable order between builds, so compare that section as a set, never textually. The performance findings for this box (TX is a function of free CPU on the single core owning the xhci interrupt; a dead-TX state in which carrier still reads 2500/full) are in docs/performance.md, not here."
+        }
+      ],
+      "_todo": "What is missing here is ROWS, not package reach: the QPKG is universal (one generic payload, the loader picks modules/$(uname -r)/$(abiKey)/ and keeps the stock driver on a miss), this row just proves armv7-4k. Rows still to cut, each with its own abi block, all measured from the 5.2.3 GPL scan of 2026-12-14: (1) armv7-32k for kernel_cfg TS-X31X/TS-X31P2/TS-X35/TS-531P (TS-431P2, TS-231P2 and friends) - ONE row covers all four because their configs are ABI-identical to each other, and this direction is the silent one: the 4KB/HIGHMEM=n module loads there without complaining and misparses skbs (MAX_SKB_FRAGS 17 vs 16). (2) aarch64-4k and aarch64-64k for linux-4.2 (TS-X28A/TS-XA28A at 4KB; TS-X32 - the TS-932PX QNAP confirmed at 64 KB in a 2026-12-07 FAQ - and TS-X35A at 64KB, but those two differ in PREEMPT too, so they may be two rows with different vermagic). (3) aarch64-4k for linux-5.10 (TS-X16/TS-X33/TS-X42, CONFIG_GCC_VERSION=40902) and aarch64-64k (TS-X35EU, 50301). (4) x86_64-4k for linux-4.14.24-qnap (TS-X53E, TS-X64). Every one of them starts at built-only and needs scripts/capture-device-profile.sh from a real box of that family (it prints KernelPageSize, the /proc/config.gz ABI flags and the stock module's page_address reference count) before its status can rise; an arm64 row also needs a pinned aarch64 cross toolchain of the matching era, because the Linaro 4.8 pinned here is 32-bit ARM only. One trap the scan exposed: kernel_cfg/TS-X31P2 is 4KB+HIGHMEM=y in the 5.0.0 drop but 32KB+HIGHMEM=y in 5.2.3, so even a platform CODE does not pin an ABI across firmware generations - always re-key from the device's own /proc/config.gz. Done 2026-12-14, so it is no longer on this list: the abi block above, scripts/abi.py gating the chosen kernel_cfg against it at bake time, the ABI in the payload path (modules/<kernelrelease>/<abiKey>/) instead of modules/<kernelrelease>/, and RealtekUSBNIC.sh recomputing the key on the box (uname -m + KernelPageSize from /proc/self/smaps, because QTS busybox has no getconf - measured) and refusing rather than guessing.",
+      "_evidence": [
+        "https://gist.github.com/RikshaDriver/0388ba3f38f89eb975ebb0b915860ec2 (proven recipe, TS-431P)",
+        "https://forum.qnap.net.pl/llms/guidelines.md (firmware -> kernel mapping)"
+      ]
+    },
+    {
+      "id": "arm64-5.10.60-qnap-4k",
+      "arch": "aarch64",
+      "crossCompile": "aarch64-QNAP-linux-gnu-",
+      "releaseLabel": "QTS-5.x_linux-5.10_arm64_4k",
+      "qdkArch": "aarch64",
+      "kernelrelease": "5.10.60-qnap",
+      "abi": {
+        "arch": "aarch64",
+        "pageSizeKb": 4,
+        "unameM": "aarch64",
+        "payloadKey": "aarch64-4k",
+        "note": "Derived 2026-12-14 from GPL_QTS/kernel_cfg/TS-X33/linux-5.10-arm64.config, read in full from GPL_QTS in the pinned archive (9006 config lines): CONFIG_ARM64=y, CONFIG_ARM64_4K_PAGES=y, # CONFIG_ARM64_64K_PAGES is not set, CONFIG_SMP=y, CONFIG_PREEMPT_VOLUNTARY=y, # CONFIG_MODVERSIONS is not set, CONFIG_MODULE_UNLOAD=y, CONFIG_CC_VERSION_TEXT=gcc (Debian 4.9.2-10) 4.9.2, CONFIG_GCC_VERSION=40902, # CONFIG_DEBUG_INFO is not set, CONFIG_LOCALVERSION=-qnap -> kernelrelease 5.10.60-qnap, abiKey aarch64-4k. Independent confirmation of both the config choice and the toolchain: a Feb 2026 third-party QNAP module build uses kernel_cfg/TS-X33/linux-5.10-arm64.config in GPL_QTS/src/linux-5.10 with this exact SDK. This config records CONFIG_CC_VERSION_TEXT='gcc (Debian 4.9.2-10) 4.9.2', i.e. QNAP built the 4 KB arm64 kernel with a different compiler than the 64 KB one (see toolchain.compilerMeasured)."
+      },
+      "vermagicProvenance": "Unpinned: no device capture yet. Expected vermagic shape from this tree: '5.10.60-qnap SMP mod_unload'. This tree's arch/arm64/include/asm/module.h defines NO MODULE_ARCH_VERMAGIC (arm64 dropped it between 4.14 and 5.10), so this vermagic is byte-identical to the x86_64 module of the same kernelrelease: nothing in vermagic separates those two, only the ELF machine check and the abiKey in the payload path do. Neither case says anything about kernel page size, which is the half that fails silently - that is what the abiKey is for. No device has reported this row yet, so status stays built-only; scripts/capture-device-profile.sh records the real string.",
+      "make": {
+        "arch": "arm64",
+        "crossCompile": "aarch64-QNAP-linux-gnu-",
+        "archNote": "ARCH=arm64 (SRCARCH=arm64); CROSS_COMPILE comes from the QNAP SDK unpacked at /opt/toolchain by the build-env image.",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ],
+        "buildVmlinux": true,
+        "buildVmlinuxNote": "Building vmlinux once inside the build-env image (image-bake cost, ~10-20 min, cached) is what turns 'modpost says undefined' from a wall into a measurement: the tree's own export list is generated from this config, so a symbol the kernel really does not export fails the bake instead of shipping a module that dies at insmod with 'Unknown symbol'. The arm64 5.10 rows hit exactly that wall on 2026-12-14 with the x86_64 Module.symvers (vabits_actual, __arch_copy_to_user, gic_nonsecure_priorities, cpu_hwcap_keys, arm64_const_caps_ready, __stack_chk_guard, __kmalloc_node, alloc_pages_current, kmem_cache_alloc_node); whether the arm64 kernel exports those is what this build will answer. CONFIG_DEBUG_INFO is off in every arm64 config here, so no pahole/dwarves is needed for the link."
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:arm64-5.10.60-qnap-4k",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-5.10",
+          "treePath": "GPL_QTS/src/linux-5.10"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X33/linux-5.10-arm64.config",
+          "cfgNote": "Selected by ABI, not by SKU or platform-name guessing. TS-X33 covers TS-X16, TS-X33, TS-X42. The 5.2.3 drop carries no CONFIG_CC_VERSION_TEXT for the 4.2 and 4.14 families (that Kconfig symbol is 5.3+), so those configs record no compiler at all and the toolchain reference is QNAP's published arm64 SDK (see toolchain.reference); the 5.10 configs do record it. No device capture exists for any aarch64 row yet, which is why all five sit at built-only."
+        },
+        "configTweaks": [],
+        "configNote": "Nothing to pin: aarch64 has no HIGHMEM switch (the armv7 row's failure mode is arch-specific), and the page size is already what the config says - the abi block above is derived from it and scripts/abi.py gate fails the image bake if the two ever drift.",
+        "shaProvenance": "Same pinned QTS 5.2.3 kernel archive as the armv7 and x86_64-5.10 rows (CI-verified sha256); only the extracted tree (linux-5.10) and the kernel_cfg differ.",
+        "symversArch": "x86",
+        "symversNote": "GPL_QTS/src/linux-5.10/Module.symvers (14482 entries) is the x86_64 build's export list: it has copy_user_generic_unrolled and no __arch_copy_to_user, no vabits_actual, no __stack_chk_guard. Configure the same tree for arm64 and modpost still reads that file, so every arm64-only symbol - and every symbol whose export this config gates differently - comes back 'undefined' (5.10 modpost makes that a hard error; 4.2/4.14 only warn). A file that exists and is plausible but describes another architecture is the same trap as a wrong page size, so the row says what the shipped file really is and prepare-kernel-tree.sh moves it aside for arm rows instead of trusting it."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "Cross Toolchain SDK (arm64).tar.gz",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/Cross.Toolchain.SDK.arm64.tar.gz"
+        ],
+        "shaProvenance": "Pinned from a measured fetch, not from a vendor page: cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee, first recorded by CI build (arm64-4.2.8-4k) on 2026-12-14 into out/<id>/build-info.json at buildEnv.fetched.toolchainArchiveSha256 (scripts/fetch-target-artifacts.sh computes it and warns when the row is unpinned), then re-measured independently by the toolchain-hash workflow (run 49240133771) before that same verified download was re-hosted as this repo's toolchain-assets release asset Cross.Toolchain.SDK.arm64.tar.gz (264,068,123 bytes). CI now fetches our copy: SourceForge answered 503 long enough mid-bake to kill two of eight image bakes on 2026-12-14, and a 264 MB artifact we host ourselves is both faster and the same bytes - the hash above is what ties the two, so the pin is the trust, not the host.",
+        "prefix": "aarch64-QNAP-linux-gnu-",
+        "hostNotes": "Unpacks to aarch64-QNAP-linux-gnu/{bin,lib,...}; fetch-target-artifacts.sh extracts with --strip-components=1, so the compiler lands at /opt/toolchain/bin/aarch64-QNAP-linux-gnu-gcc and scripts/{prepare-kernel-tree,build-target}.sh pick it up through their /opt/toolchain fallback. Unpacked by scripts/fetch-target-artifacts.sh, its own sha256 verified against the pin above, in every arm64 build-env image since 2026-12-14. That the archive's x86_64 host binaries run on a modern distro is proven twice over: our own images bake it on ubuntu:20.04 (gcc-9 host tools - new enough for the 5.10 tree, old enough that the 4.2 tree's host tools dodge gcc-10's -fno-common), and the Feb 2026 QNAP module write-up write-up compiles a QTS 5.2.3 arm64 module with exactly this archive (ARCH=arm64, CROSS_COMPILE=<path>/aarch64-QNAP-linux-gnu/bin/aarch64-QNAP-linux-gnu-, tree GPL_QTS/src/linux-5.10, config kernel_cfg/TS-X33/linux-5.10-arm64.config) on Fedora 43, and lmartinking/qnap-cross-sdk-container runs it on debian:bookworm-slim. Our images are ubuntu:20.04 (gcc-9 host tools: new enough for the 5.10 tree, old enough that the 4.2 tree's host tools do not hit gcc-10's -fno-common breakage).",
+        "sha256": "cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee",
+        "compilerMeasured": "Measured, not inferred: aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113 - the banner reported by the SDK this row builds with, recorded by CI into buildEnv.compiler. It is byte-identical to CONFIG_CC_VERSION_TEXT in the drop's own kernel_cfg/TS-X35EU/linux-5.10-arm64.config, which is the strongest available evidence that this archive is QNAP's arm64 toolchain of that era. It does NOT match every arm64 config: kernel_cfg/TS-X33 and the x86_64 configs record 'gcc (Debian 4.9.2-10) 4.9.2', so QNAP built these kernels with more than one compiler. A module does not have to match its kernel's compiler - vermagic carries no compiler, CONFIG_MODVERSIONS is off, so the accepted checks are the config, the abiKey, the ELF machine and an actual load.",
+        "_retired": {
+          "urls": [
+            "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz/download?viasf=1"
+          ],
+          "note": "QNAP's SourceForge 'QNAP NAS Tool Chains' folder, the upstream home of this SDK. Kept here because it is the provenance of the bytes: re-host into toolchain-assets was verified against these downloads by sha256, and if our asset ever goes missing these are still the URLs to re-fetch from (expect 503 bursts and long backoff)."
+        }
+      },
+      "firmware": {
+        "qts": [
+          "5.0.x",
+          "5.1.x",
+          "5.2.x (arm64 models on the QTS 5.x arm64 line at 4 KB pages)"
+        ],
+        "models": [
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 1 (same ABI)",
+          "kernel_cfg platform 6 (same ABI)",
+          "kernel_cfg platform , (same ABI)",
+          "kernel_cfg platform   (same ABI)",
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 3 (same ABI)",
+          "kernel_cfg platform 3 (same ABI)",
+          "kernel_cfg platform , (same ABI)",
+          "kernel_cfg platform   (same ABI)",
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 4 (same ABI)",
+          "kernel_cfg platform 2 (same ABI)"
+        ],
+        "caveat": "No aarch64 device has been captured, so no retail model is claimed for this row: the platform codes are what the GPL drop names, and the platform->SKU mapping is unverified from here. A module of the wrong page size for the box LOADS and misparses packets instead of failing, so do not hand this one to a box without checking awk '/^KernelPageSize:/{print $2; exit}' /proc/self/smaps first."
+      },
+      "status": "built-only",
+      "_todo": "capture on an aarch64 box of this family (uname -r, KernelPageSize, /proc/config.gz, vermagic of the loaded module) -> pin vermagic, rise to device-verified. First: get a green build in CI (see _evidence for what blocked this one) and read the Module.symvers entry count the vmlinux build produced - if a symbol r8152 needs is genuinely not exported by this config, the row cannot ship and the reason goes in the README gap list, not into a workaround.",
+      "_evidence": "2026-12-14: config read in full from the QTS 5.2.3 GPL drop (GPL_QTS/kernel_cfg/TS-X33/linux-5.10-arm64.config); toolchain = QNAP's published arm64 SDK, sha256 cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee and banner 'aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113' both measured by CI in the image bake; module not built yet: modpost had no arm64 Module.symvers (see kernel.symversNote)"
+    },
+    {
+      "id": "arm64-5.10.60-qnap-64k",
+      "arch": "aarch64",
+      "crossCompile": "aarch64-QNAP-linux-gnu-",
+      "releaseLabel": "QTS-5.x_linux-5.10_arm64_64k",
+      "qdkArch": "aarch64",
+      "kernelrelease": "5.10.60-qnap",
+      "abi": {
+        "arch": "aarch64",
+        "pageSizeKb": 64,
+        "unameM": "aarch64",
+        "payloadKey": "aarch64-64k",
+        "note": "Derived 2026-12-14 from GPL_QTS/kernel_cfg/TS-X35EU/linux-5.10-arm64.config, read in full from GPL_QTS in the pinned archive (7047 config lines): CONFIG_ARM64=y, # CONFIG_ARM64_4K_PAGES is not set, CONFIG_ARM64_64K_PAGES=y, CONFIG_SMP=y, CONFIG_PREEMPT_VOLUNTARY=y, # CONFIG_MODVERSIONS is not set, CONFIG_MODULE_UNLOAD=y, CONFIG_CC_VERSION_TEXT=aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113, CONFIG_GCC_VERSION=50301, # CONFIG_DEBUG_INFO is not set, CONFIG_LOCALVERSION=-qnap -> kernelrelease 5.10.60-qnap, abiKey aarch64-64k. This config's CONFIG_CC_VERSION_TEXT is what names the toolchain: 'aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113' - byte-identical to the banner of the SDK this row builds with (toolchain.compilerMeasured). 64 KB pages change MAX_SKB_FRAGS (65536/65536+1 = 2 vs 17 on 4 KB), so this module and the 4 KB one are not interchangeable even though both insmod by the same vermagic."
+      },
+      "vermagicProvenance": "Unpinned: no device capture yet. Expected vermagic shape from this tree: '5.10.60-qnap SMP mod_unload'. This tree's arch/arm64/include/asm/module.h defines NO MODULE_ARCH_VERMAGIC (arm64 dropped it between 4.14 and 5.10), so this vermagic is byte-identical to the x86_64 module of the same kernelrelease: nothing in vermagic separates those two, only the ELF machine check and the abiKey in the payload path do. Neither case says anything about kernel page size, which is the half that fails silently - that is what the abiKey is for. No device has reported this row yet, so status stays built-only; scripts/capture-device-profile.sh records the real string.",
+      "make": {
+        "arch": "arm64",
+        "crossCompile": "aarch64-QNAP-linux-gnu-",
+        "archNote": "ARCH=arm64 (SRCARCH=arm64); CROSS_COMPILE comes from the QNAP SDK unpacked at /opt/toolchain by the build-env image.",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ],
+        "buildVmlinux": true,
+        "buildVmlinuxNote": "Building vmlinux once inside the build-env image (image-bake cost, ~10-20 min, cached) is what turns 'modpost says undefined' from a wall into a measurement: the tree's own export list is generated from this config, so a symbol the kernel really does not export fails the bake instead of shipping a module that dies at insmod with 'Unknown symbol'. The arm64 5.10 rows hit exactly that wall on 2026-12-14 with the x86_64 Module.symvers (vabits_actual, __arch_copy_to_user, gic_nonsecure_priorities, cpu_hwcap_keys, arm64_const_caps_ready, __stack_chk_guard, __kmalloc_node, alloc_pages_current, kmem_cache_alloc_node); whether the arm64 kernel exports those is what this build will answer. CONFIG_DEBUG_INFO is off in every arm64 config here, so no pahole/dwarves is needed for the link."
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:arm64-5.10.60-qnap-64k",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-5.10",
+          "treePath": "GPL_QTS/src/linux-5.10"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X35EU/linux-5.10-arm64.config",
+          "cfgNote": "Selected by ABI, not by SKU or platform-name guessing. TS-X35EU covers TS-X35EU. The 5.2.3 drop carries no CONFIG_CC_VERSION_TEXT for the 4.2 and 4.14 families (that Kconfig symbol is 5.3+), so those configs record no compiler at all and the toolchain reference is QNAP's published arm64 SDK (see toolchain.reference); the 5.10 configs do record it. No device capture exists for any aarch64 row yet, which is why all five sit at built-only."
+        },
+        "configTweaks": [],
+        "configNote": "Nothing to pin: aarch64 has no HIGHMEM switch (the armv7 row's failure mode is arch-specific), and the page size is already what the config says - the abi block above is derived from it and scripts/abi.py gate fails the image bake if the two ever drift.",
+        "shaProvenance": "Same pinned QTS 5.2.3 kernel archive as the armv7 and x86_64-5.10 rows (CI-verified sha256); only the extracted tree (linux-5.10) and the kernel_cfg differ.",
+        "symversArch": "x86",
+        "symversNote": "GPL_QTS/src/linux-5.10/Module.symvers (14482 entries) is the x86_64 build's export list: it has copy_user_generic_unrolled and no __arch_copy_to_user, no vabits_actual, no __stack_chk_guard. Configure the same tree for arm64 and modpost still reads that file, so every arm64-only symbol - and every symbol whose export this config gates differently - comes back 'undefined' (5.10 modpost makes that a hard error; 4.2/4.14 only warn). A file that exists and is plausible but describes another architecture is the same trap as a wrong page size, so the row says what the shipped file really is and prepare-kernel-tree.sh moves it aside for arm rows instead of trusting it."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "Cross Toolchain SDK (arm64).tar.gz",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/Cross.Toolchain.SDK.arm64.tar.gz"
+        ],
+        "shaProvenance": "Pinned from a measured fetch, not from a vendor page: cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee, first recorded by CI build (arm64-4.2.8-4k) on 2026-12-14 into out/<id>/build-info.json at buildEnv.fetched.toolchainArchiveSha256 (scripts/fetch-target-artifacts.sh computes it and warns when the row is unpinned), then re-measured independently by the toolchain-hash workflow (run 49240133771) before that same verified download was re-hosted as this repo's toolchain-assets release asset Cross.Toolchain.SDK.arm64.tar.gz (264,068,123 bytes). CI now fetches our copy: SourceForge answered 503 long enough mid-bake to kill two of eight image bakes on 2026-12-14, and a 264 MB artifact we host ourselves is both faster and the same bytes - the hash above is what ties the two, so the pin is the trust, not the host.",
+        "prefix": "aarch64-QNAP-linux-gnu-",
+        "hostNotes": "Unpacks to aarch64-QNAP-linux-gnu/{bin,lib,...}; fetch-target-artifacts.sh extracts with --strip-components=1, so the compiler lands at /opt/toolchain/bin/aarch64-QNAP-linux-gnu-gcc and scripts/{prepare-kernel-tree,build-target}.sh pick it up through their /opt/toolchain fallback. Unpacked by scripts/fetch-target-artifacts.sh, its own sha256 verified against the pin above, in every arm64 build-env image since 2026-12-14. That the archive's x86_64 host binaries run on a modern distro is proven twice over: our own images bake it on ubuntu:20.04 (gcc-9 host tools - new enough for the 5.10 tree, old enough that the 4.2 tree's host tools dodge gcc-10's -fno-common), and the Feb 2026 QNAP module write-up write-up compiles a QTS 5.2.3 arm64 module with exactly this archive (ARCH=arm64, CROSS_COMPILE=<path>/aarch64-QNAP-linux-gnu/bin/aarch64-QNAP-linux-gnu-, tree GPL_QTS/src/linux-5.10, config kernel_cfg/TS-X33/linux-5.10-arm64.config) on Fedora 43, and lmartinking/qnap-cross-sdk-container runs it on debian:bookworm-slim. Our images are ubuntu:20.04 (gcc-9 host tools: new enough for the 5.10 tree, old enough that the 4.2 tree's host tools do not hit gcc-10's -fno-common breakage).",
+        "sha256": "cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee",
+        "compilerMeasured": "Measured, not inferred: aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113 - the banner reported by the SDK this row builds with, recorded by CI into buildEnv.compiler. It is byte-identical to CONFIG_CC_VERSION_TEXT in the drop's own kernel_cfg/TS-X35EU/linux-5.10-arm64.config, which is the strongest available evidence that this archive is QNAP's arm64 toolchain of that era. It does NOT match every arm64 config: kernel_cfg/TS-X33 and the x86_64 configs record 'gcc (Debian 4.9.2-10) 4.9.2', so QNAP built these kernels with more than one compiler. A module does not have to match its kernel's compiler - vermagic carries no compiler, CONFIG_MODVERSIONS is off, so the accepted checks are the config, the abiKey, the ELF machine and an actual load.",
+        "_retired": {
+          "urls": [
+            "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz/download?viasf=1"
+          ],
+          "note": "QNAP's SourceForge 'QNAP NAS Tool Chains' folder, the upstream home of this SDK. Kept here because it is the provenance of the bytes: re-host into toolchain-assets was verified against these downloads by sha256, and if our asset ever goes missing these are still the URLs to re-fetch from (expect 503 bursts and long backoff)."
+        }
+      },
+      "firmware": {
+        "qts": [
+          "5.0.x",
+          "5.1.x",
+          "5.2.x (arm64 models on the QTS 5.x arm64 line at 64 KB pages)"
+        ],
+        "models": [
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 3 (same ABI)",
+          "kernel_cfg platform 5 (same ABI)",
+          "kernel_cfg platform E (same ABI)",
+          "kernel_cfg platform U (same ABI)"
+        ],
+        "caveat": "No aarch64 device has been captured, so no retail model is claimed for this row: the platform codes are what the GPL drop names, and the platform->SKU mapping is unverified from here. A module of the wrong page size for the box LOADS and misparses packets instead of failing, so do not hand this one to a box without checking awk '/^KernelPageSize:/{print $2; exit}' /proc/self/smaps first."
+      },
+      "status": "built-only",
+      "_todo": "capture on an aarch64 box of this family (uname -r, KernelPageSize, /proc/config.gz, vermagic of the loaded module) -> pin vermagic, rise to device-verified. First: get a green build in CI (see _evidence for what blocked this one) and read the Module.symvers entry count the vmlinux build produced - if a symbol r8152 needs is genuinely not exported by this config, the row cannot ship and the reason goes in the README gap list, not into a workaround.",
+      "_evidence": "2026-12-14: config read in full from the QTS 5.2.3 GPL drop (GPL_QTS/kernel_cfg/TS-X35EU/linux-5.10-arm64.config); toolchain = QNAP's published arm64 SDK, sha256 cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee and banner 'aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113' both measured by CI in the image bake; module not built yet: modpost had no arm64 Module.symvers (see kernel.symversNote)"
+    },
+    {
+      "id": "arm64-4.2.8-64k",
+      "arch": "aarch64",
+      "crossCompile": "aarch64-QNAP-linux-gnu-",
+      "releaseLabel": "QTS-5.x_linux-4.2_arm64_64k",
+      "qdkArch": "aarch64",
+      "kernelrelease": "4.2.8",
+      "abi": {
+        "arch": "aarch64",
+        "pageSizeKb": 64,
+        "unameM": "aarch64",
+        "payloadKey": "aarch64-64k",
+        "note": "Derived 2026-12-14 from GPL_QTS/kernel_cfg/TS-X32/linux-4.2-arm64.config, read in full from GPL_QTS in the pinned archive (4754 config lines): CONFIG_ARM64=y, # CONFIG_ARM64_4K_PAGES is not set, CONFIG_ARM64_64K_PAGES=y, CONFIG_SMP=y, CONFIG_PREEMPT_NONE=y, # CONFIG_MODVERSIONS is not set, CONFIG_MODULE_UNLOAD=y, # CONFIG_DEBUG_INFO is not set, CONFIG_LOCALVERSION= -> kernelrelease 4.2.8, abiKey aarch64-64k. TS-X32 (PREEMPT_NONE) and TS-X35A (PREEMPT_VOLUNTARY) share this abiKey and produce the same vermagic - CONFIG_PREEMPT_VOLUNTARY adds no vermagic token, only CONFIG_PREEMPT=y does - so they cannot be separated by anything insmod checks and share one row. The 4 KB 4.2.8 arm64 boxes (kernel_cfg TS-X28A, TS-XA28A) are the sibling row."
+      },
+      "vermagicProvenance": "Unpinned: no device capture yet. Expected vermagic shape from this tree: '4.2.8 SMP mod_unload aarch64'. This tree's arch/arm64/include/asm/module.h defines MODULE_ARCH_VERMAGIC 'aarch64', so insmod can and does reject an x86_64 module here by vermagic as well as by ELF machine. Neither case says anything about kernel page size, which is the half that fails silently - that is what the abiKey is for. No device has reported this row yet, so status stays built-only; scripts/capture-device-profile.sh records the real string.",
+      "make": {
+        "arch": "arm64",
+        "crossCompile": "aarch64-QNAP-linux-gnu-",
+        "archNote": "ARCH=arm64 (SRCARCH=arm64); CROSS_COMPILE comes from the QNAP SDK unpacked at /opt/toolchain by the build-env image.",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ],
+        "buildVmlinux": true,
+        "buildVmlinuxNote": "Building vmlinux once inside the build-env image (image-bake cost, ~10-20 min, cached) is what turns 'modpost says undefined' from a wall into a measurement: the tree's own export list is generated from this config, so a symbol the kernel really does not export fails the bake instead of shipping a module that dies at insmod with 'Unknown symbol'. The arm64 5.10 rows hit exactly that wall on 2026-12-14 with the x86_64 Module.symvers (vabits_actual, __arch_copy_to_user, gic_nonsecure_priorities, cpu_hwcap_keys, arm64_const_caps_ready, __stack_chk_guard, __kmalloc_node, alloc_pages_current, kmem_cache_alloc_node); whether the arm64 kernel exports those is what this build will answer. CONFIG_DEBUG_INFO is off in every arm64 config here, so no pahole/dwarves is needed for the link."
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:arm64-4.2.8-64k",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-4.2",
+          "treePath": "GPL_QTS/src/linux-4.2"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X32/linux-4.2-arm64.config",
+          "cfgNote": "Selected by ABI, not by SKU or platform-name guessing. TS-X32 covers TS-X32, TS-X35A. The 5.2.3 drop carries no CONFIG_CC_VERSION_TEXT for the 4.2 and 4.14 families (that Kconfig symbol is 5.3+), so those configs record no compiler at all and the toolchain reference is QNAP's published arm64 SDK (see toolchain.reference); the 5.10 configs do record it. No device capture exists for any aarch64 row yet, which is why all five sit at built-only."
+        },
+        "configTweaks": [],
+        "configNote": "Nothing to pin: aarch64 has no HIGHMEM switch (the armv7 row's failure mode is arch-specific), and the page size is already what the config says - the abi block above is derived from it and scripts/abi.py gate fails the image bake if the two ever drift.",
+        "shaProvenance": "Same pinned QTS 5.2.3 kernel archive as the armv7 and x86_64-5.10 rows (CI-verified sha256); only the extracted tree (linux-4.2) and the kernel_cfg differ.",
+        "symversNote": "The linux-4.2 tree in this drop ships no Module.symvers at all, so modpost warns rather than resolves; make.buildVmlinux generates the real export list from this config so the arm64 build gets an actual symbol check instead of a warning."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "Cross Toolchain SDK (arm64).tar.gz",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/Cross.Toolchain.SDK.arm64.tar.gz"
+        ],
+        "shaProvenance": "Pinned from a measured fetch, not from a vendor page: cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee, first recorded by CI build (arm64-4.2.8-4k) on 2026-12-14 into out/<id>/build-info.json at buildEnv.fetched.toolchainArchiveSha256 (scripts/fetch-target-artifacts.sh computes it and warns when the row is unpinned), then re-measured independently by the toolchain-hash workflow (run 49240133771) before that same verified download was re-hosted as this repo's toolchain-assets release asset Cross.Toolchain.SDK.arm64.tar.gz (264,068,123 bytes). CI now fetches our copy: SourceForge answered 503 long enough mid-bake to kill two of eight image bakes on 2026-12-14, and a 264 MB artifact we host ourselves is both faster and the same bytes - the hash above is what ties the two, so the pin is the trust, not the host.",
+        "prefix": "aarch64-QNAP-linux-gnu-",
+        "hostNotes": "Unpacks to aarch64-QNAP-linux-gnu/{bin,lib,...}; fetch-target-artifacts.sh extracts with --strip-components=1, so the compiler lands at /opt/toolchain/bin/aarch64-QNAP-linux-gnu-gcc and scripts/{prepare-kernel-tree,build-target}.sh pick it up through their /opt/toolchain fallback. Unpacked by scripts/fetch-target-artifacts.sh, its own sha256 verified against the pin above, in every arm64 build-env image since 2026-12-14. That the archive's x86_64 host binaries run on a modern distro is proven twice over: our own images bake it on ubuntu:20.04 (gcc-9 host tools - new enough for the 5.10 tree, old enough that the 4.2 tree's host tools dodge gcc-10's -fno-common), and the Feb 2026 QNAP module write-up write-up compiles a QTS 5.2.3 arm64 module with exactly this archive (ARCH=arm64, CROSS_COMPILE=<path>/aarch64-QNAP-linux-gnu/bin/aarch64-QNAP-linux-gnu-, tree GPL_QTS/src/linux-5.10, config kernel_cfg/TS-X33/linux-5.10-arm64.config) on Fedora 43, and lmartinking/qnap-cross-sdk-container runs it on debian:bookworm-slim. Our images are ubuntu:20.04 (gcc-9 host tools: new enough for the 5.10 tree, old enough that the 4.2 tree's host tools do not hit gcc-10's -fno-common breakage).",
+        "sha256": "cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee",
+        "compilerMeasured": "Measured, not inferred: aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113 - the banner reported by the SDK this row builds with, recorded by CI into buildEnv.compiler. It is byte-identical to CONFIG_CC_VERSION_TEXT in the drop's own kernel_cfg/TS-X35EU/linux-5.10-arm64.config, which is the strongest available evidence that this archive is QNAP's arm64 toolchain of that era. It does NOT match every arm64 config: kernel_cfg/TS-X33 and the x86_64 configs record 'gcc (Debian 4.9.2-10) 4.9.2', so QNAP built these kernels with more than one compiler. A module does not have to match its kernel's compiler - vermagic carries no compiler, CONFIG_MODVERSIONS is off, so the accepted checks are the config, the abiKey, the ELF machine and an actual load.",
+        "_retired": {
+          "urls": [
+            "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz/download?viasf=1"
+          ],
+          "note": "QNAP's SourceForge 'QNAP NAS Tool Chains' folder, the upstream home of this SDK. Kept here because it is the provenance of the bytes: re-host into toolchain-assets was verified against these downloads by sha256, and if our asset ever goes missing these are still the URLs to re-fetch from (expect 503 bursts and long backoff)."
+        }
+      },
+      "firmware": {
+        "qts": [
+          "5.0.x",
+          "5.1.x",
+          "5.2.x (arm64 models on the 4.2.8 arm64 line at 64 KB pages (Alpine AL324-class boxes; QNAP documents the TS-932PX as running with 64 KB pages))"
+        ],
+        "models": [
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 3 (same ABI)",
+          "kernel_cfg platform 2 (same ABI)",
+          "kernel_cfg platform , (same ABI)",
+          "kernel_cfg platform   (same ABI)",
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 3 (same ABI)",
+          "kernel_cfg platform 5 (same ABI)",
+          "kernel_cfg platform A (same ABI)"
+        ],
+        "caveat": "No aarch64 device has been captured, so no retail model is claimed for this row: the platform codes are what the GPL drop names, and the platform->SKU mapping is unverified from here. A module of the wrong page size for the box LOADS and misparses packets instead of failing, so do not hand this one to a box without checking awk '/^KernelPageSize:/{print $2; exit}' /proc/self/smaps first."
+      },
+      "status": "built-only",
+      "_todo": "capture on an aarch64 box of this family (uname -r, KernelPageSize, /proc/config.gz, vermagic of the loaded module) -> pin vermagic, rise to device-verified. First: get a green build in CI (see _evidence for what blocked this one) and read the Module.symvers entry count the vmlinux build produced - if a symbol r8152 needs is genuinely not exported by this config, the row cannot ship and the reason goes in the README gap list, not into a workaround.",
+      "_evidence": "2026-12-14: config read in full from the QTS 5.2.3 GPL drop (GPL_QTS/kernel_cfg/TS-X32/linux-4.2-arm64.config); toolchain = QNAP's published arm64 SDK, sha256 cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee and banner 'aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113' both measured by CI in the image bake; module not built yet: compatibility.h re-defines linkmode_* against QNAP's backported include/linux/linkmode.h (fixed by local fix linkmode-bitops-4-14-backport)"
+    },
+    {
+      "id": "arm64-4.2.8-4k",
+      "arch": "aarch64",
+      "crossCompile": "aarch64-QNAP-linux-gnu-",
+      "releaseLabel": "QTS-5.x_linux-4.2_arm64_4k",
+      "qdkArch": "aarch64",
+      "kernelrelease": "4.2.8",
+      "abi": {
+        "arch": "aarch64",
+        "pageSizeKb": 4,
+        "unameM": "aarch64",
+        "payloadKey": "aarch64-4k",
+        "note": "Derived 2026-12-14 from GPL_QTS/kernel_cfg/TS-X28A/linux-4.2-arm64.config, read in full from GPL_QTS in the pinned archive (4489 config lines): CONFIG_ARM64=y, CONFIG_ARM64_4K_PAGES=y, # CONFIG_ARM64_64K_PAGES is not set, CONFIG_SMP=y, CONFIG_PREEMPT_VOLUNTARY=y, # CONFIG_MODVERSIONS is not set, CONFIG_MODULE_UNLOAD=y, # CONFIG_DEBUG_INFO is not set, CONFIG_LOCALVERSION= -> kernelrelease 4.2.8, abiKey aarch64-4k. Retail-model mapping for the TS-X28A/TS-XA28A platform codes is NOT established here - it is a platform code in the GPL drop, nothing more. Do not name SKUs for this row until a box reports scripts/capture-device-profile.sh."
+      },
+      "vermagicProvenance": "Unpinned: no device capture yet. MEASURED on the build side: modinfo of the module CI built for this row says '4.2.8 SMP mod_unload aarch64'. Expected vermagic shape from this tree: '4.2.8 SMP mod_unload aarch64'. This tree's arch/arm64/include/asm/module.h defines MODULE_ARCH_VERMAGIC 'aarch64', so insmod can and does reject an x86_64 module here by vermagic as well as by ELF machine. Neither case says anything about kernel page size, which is the half that fails silently - that is what the abiKey is for. No device has reported this row yet, so status stays built-only; scripts/capture-device-profile.sh records the real string.",
+      "make": {
+        "arch": "arm64",
+        "crossCompile": "aarch64-QNAP-linux-gnu-",
+        "archNote": "ARCH=arm64 (SRCARCH=arm64); CROSS_COMPILE comes from the QNAP SDK unpacked at /opt/toolchain by the build-env image.",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ],
+        "buildVmlinux": true,
+        "buildVmlinuxNote": "Building vmlinux once inside the build-env image (image-bake cost, ~10-20 min, cached) is what turns 'modpost says undefined' from a wall into a measurement: the tree's own export list is generated from this config, so a symbol the kernel really does not export fails the bake instead of shipping a module that dies at insmod with 'Unknown symbol'. The arm64 5.10 rows hit exactly that wall on 2026-12-14 with the x86_64 Module.symvers (vabits_actual, __arch_copy_to_user, gic_nonsecure_priorities, cpu_hwcap_keys, arm64_const_caps_ready, __stack_chk_guard, __kmalloc_node, alloc_pages_current, kmem_cache_alloc_node); whether the arm64 kernel exports those is what this build will answer. CONFIG_DEBUG_INFO is off in every arm64 config here, so no pahole/dwarves is needed for the link."
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:arm64-4.2.8-4k",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-4.2",
+          "treePath": "GPL_QTS/src/linux-4.2"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X28A/linux-4.2-arm64.config",
+          "cfgNote": "Selected by ABI, not by SKU or platform-name guessing. TS-X28A covers TS-X28A, TS-XA28A. The 5.2.3 drop carries no CONFIG_CC_VERSION_TEXT for the 4.2 and 4.14 families (that Kconfig symbol is 5.3+), so those configs record no compiler at all and the toolchain reference is QNAP's published arm64 SDK (see toolchain.reference); the 5.10 configs do record it. No device capture exists for any aarch64 row yet, which is why all five sit at built-only."
+        },
+        "configTweaks": [],
+        "configNote": "Nothing to pin: aarch64 has no HIGHMEM switch (the armv7 row's failure mode is arch-specific), and the page size is already what the config says - the abi block above is derived from it and scripts/abi.py gate fails the image bake if the two ever drift.",
+        "shaProvenance": "Same pinned QTS 5.2.3 kernel archive as the armv7 and x86_64-5.10 rows (CI-verified sha256); only the extracted tree (linux-4.2) and the kernel_cfg differ.",
+        "symversNote": "The linux-4.2 tree in this drop ships no Module.symvers at all, so modpost warns rather than resolves; make.buildVmlinux generates the real export list from this config so the arm64 build gets an actual symbol check instead of a warning."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "Cross Toolchain SDK (arm64).tar.gz",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/Cross.Toolchain.SDK.arm64.tar.gz"
+        ],
+        "shaProvenance": "Pinned from a measured fetch, not from a vendor page: cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee, first recorded by CI build (arm64-4.2.8-4k) on 2026-12-14 into out/<id>/build-info.json at buildEnv.fetched.toolchainArchiveSha256 (scripts/fetch-target-artifacts.sh computes it and warns when the row is unpinned), then re-measured independently by the toolchain-hash workflow (run 49240133771) before that same verified download was re-hosted as this repo's toolchain-assets release asset Cross.Toolchain.SDK.arm64.tar.gz (264,068,123 bytes). CI now fetches our copy: SourceForge answered 503 long enough mid-bake to kill two of eight image bakes on 2026-12-14, and a 264 MB artifact we host ourselves is both faster and the same bytes - the hash above is what ties the two, so the pin is the trust, not the host.",
+        "prefix": "aarch64-QNAP-linux-gnu-",
+        "hostNotes": "Unpacks to aarch64-QNAP-linux-gnu/{bin,lib,...}; fetch-target-artifacts.sh extracts with --strip-components=1, so the compiler lands at /opt/toolchain/bin/aarch64-QNAP-linux-gnu-gcc and scripts/{prepare-kernel-tree,build-target}.sh pick it up through their /opt/toolchain fallback. Unpacked by scripts/fetch-target-artifacts.sh, its own sha256 verified against the pin above, in every arm64 build-env image since 2026-12-14. That the archive's x86_64 host binaries run on a modern distro is proven twice over: our own images bake it on ubuntu:20.04 (gcc-9 host tools - new enough for the 5.10 tree, old enough that the 4.2 tree's host tools dodge gcc-10's -fno-common), and the Feb 2026 QNAP module write-up write-up compiles a QTS 5.2.3 arm64 module with exactly this archive (ARCH=arm64, CROSS_COMPILE=<path>/aarch64-QNAP-linux-gnu/bin/aarch64-QNAP-linux-gnu-, tree GPL_QTS/src/linux-5.10, config kernel_cfg/TS-X33/linux-5.10-arm64.config) on Fedora 43, and lmartinking/qnap-cross-sdk-container runs it on debian:bookworm-slim. Our images are ubuntu:20.04 (gcc-9 host tools: new enough for the 5.10 tree, old enough that the 4.2 tree's host tools do not hit gcc-10's -fno-common breakage).",
+        "sha256": "cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee",
+        "compilerMeasured": "Measured, not inferred: aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113 - the banner reported by the SDK this row builds with, recorded by CI into buildEnv.compiler. It is byte-identical to CONFIG_CC_VERSION_TEXT in the drop's own kernel_cfg/TS-X35EU/linux-5.10-arm64.config, which is the strongest available evidence that this archive is QNAP's arm64 toolchain of that era. It does NOT match every arm64 config: kernel_cfg/TS-X33 and the x86_64 configs record 'gcc (Debian 4.9.2-10) 4.9.2', so QNAP built these kernels with more than one compiler. A module does not have to match its kernel's compiler - vermagic carries no compiler, CONFIG_MODVERSIONS is off, so the accepted checks are the config, the abiKey, the ELF machine and an actual load.",
+        "_retired": {
+          "urls": [
+            "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz/download?viasf=1"
+          ],
+          "note": "QNAP's SourceForge 'QNAP NAS Tool Chains' folder, the upstream home of this SDK. Kept here because it is the provenance of the bytes: re-host into toolchain-assets was verified against these downloads by sha256, and if our asset ever goes missing these are still the URLs to re-fetch from (expect 503 bursts and long backoff)."
+        }
+      },
+      "firmware": {
+        "qts": [
+          "5.0.x",
+          "5.1.x",
+          "5.2.x (arm64 models on the 4.2.8 arm64 line at 4 KB pages)"
+        ],
+        "models": [
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform 2 (same ABI)",
+          "kernel_cfg platform 8 (same ABI)",
+          "kernel_cfg platform A (same ABI)",
+          "kernel_cfg platform , (same ABI)",
+          "kernel_cfg platform   (same ABI)",
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform S (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform A (same ABI)",
+          "kernel_cfg platform 2 (same ABI)",
+          "kernel_cfg platform 8 (same ABI)",
+          "kernel_cfg platform A (same ABI)"
+        ],
+        "caveat": "No aarch64 device has been captured, so no retail model is claimed for this row: the platform codes are what the GPL drop names, and the platform->SKU mapping is unverified from here. A module of the wrong page size for the box LOADS and misparses packets instead of failing, so do not hand this one to a box without checking awk '/^KernelPageSize:/{print $2; exit}' /proc/self/smaps first."
+      },
+      "status": "built-only",
+      "_todo": "capture on an aarch64 box of this family (uname -r, KernelPageSize, /proc/config.gz, vermagic of the loaded module) -> pin vermagic, rise to device-verified.",
+      "_evidence": "2026-12-14: config read in full from the QTS 5.2.3 GPL drop (GPL_QTS/kernel_cfg/TS-X28A/linux-4.2-arm64.config); toolchain = QNAP's published arm64 SDK, sha256 cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee and banner 'aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113' both measured by CI in the image bake; module built by CI run 49232919862 (sha256 2ee4799e00c39ba649eba16f4ced711021ea807997856cf7fad6784c8c3629b9, vermagic '4.2.8 SMP mod_unload aarch64')"
+    },
+    {
+      "id": "arm64-4.14.24-qnap-64k",
+      "arch": "aarch64",
+      "crossCompile": "aarch64-QNAP-linux-gnu-",
+      "releaseLabel": "QTS-5.x_linux-4.14_arm64_64k",
+      "qdkArch": "aarch64",
+      "kernelrelease": "4.14.24-qnap",
+      "abi": {
+        "arch": "aarch64",
+        "pageSizeKb": 64,
+        "unameM": "aarch64",
+        "payloadKey": "aarch64-64k",
+        "note": "Derived 2026-12-14 from GPL_QTS/kernel_cfg/TR-XX/linux-4.14-arm64.config, read in full from GPL_QTS in the pinned archive (4881 config lines): CONFIG_ARM64=y, # CONFIG_ARM64_4K_PAGES is not set, CONFIG_ARM64_64K_PAGES=y, CONFIG_SMP=y, CONFIG_PREEMPT=y, # CONFIG_MODVERSIONS is not set, CONFIG_MODULE_UNLOAD=y, # CONFIG_DEBUG_INFO is not set, CONFIG_LOCALVERSION=-qnap -> kernelrelease 4.14.24-qnap, abiKey aarch64-64k. TR-XX is the only linux-4.14-arm64 config in the 5.2.3 drop. PREEMPT=y does show up in vermagic, so this row's vermagic differs from the 5.10 rows even though both are 64 KB aarch64. This is also the row that needs the linkmode_* local fix: QNAP backported include/linux/linkmode.h into 4.14.24 (its line 41 is the previous definition the compiler points at), which upstream only gained in 4.20."
+      },
+      "vermagicProvenance": "Unpinned: no device capture yet. Expected vermagic shape from this tree: '4.14.24-qnap SMP preempt mod_unload aarch64'. This tree's arch/arm64/include/asm/module.h defines MODULE_ARCH_VERMAGIC 'aarch64', so insmod can and does reject an x86_64 module here by vermagic as well as by ELF machine. Neither case says anything about kernel page size, which is the half that fails silently - that is what the abiKey is for. No device has reported this row yet, so status stays built-only; scripts/capture-device-profile.sh records the real string.",
+      "make": {
+        "arch": "arm64",
+        "crossCompile": "aarch64-QNAP-linux-gnu-",
+        "archNote": "ARCH=arm64 (SRCARCH=arm64); CROSS_COMPILE comes from the QNAP SDK unpacked at /opt/toolchain by the build-env image.",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ],
+        "buildVmlinux": true,
+        "buildVmlinuxNote": "Building vmlinux once inside the build-env image (image-bake cost, ~10-20 min, cached) is what turns 'modpost says undefined' from a wall into a measurement: the tree's own export list is generated from this config, so a symbol the kernel really does not export fails the bake instead of shipping a module that dies at insmod with 'Unknown symbol'. The arm64 5.10 rows hit exactly that wall on 2026-12-14 with the x86_64 Module.symvers (vabits_actual, __arch_copy_to_user, gic_nonsecure_priorities, cpu_hwcap_keys, arm64_const_caps_ready, __stack_chk_guard, __kmalloc_node, alloc_pages_current, kmem_cache_alloc_node); whether the arm64 kernel exports those is what this build will answer. CONFIG_DEBUG_INFO is off in every arm64 config here, so no pahole/dwarves is needed for the link."
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:arm64-4.14.24-qnap-64k",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-4.14",
+          "treePath": "GPL_QTS/src/linux-4.14"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TR-XX/linux-4.14-arm64.config",
+          "cfgNote": "Selected by ABI, not by SKU or platform-name guessing. TR-XX covers TR-XX. The 5.2.3 drop carries no CONFIG_CC_VERSION_TEXT for the 4.2 and 4.14 families (that Kconfig symbol is 5.3+), so those configs record no compiler at all and the toolchain reference is QNAP's published arm64 SDK (see toolchain.reference); the 5.10 configs do record it. No device capture exists for any aarch64 row yet, which is why all five sit at built-only."
+        },
+        "configTweaks": [],
+        "configNote": "Nothing to pin: aarch64 has no HIGHMEM switch (the armv7 row's failure mode is arch-specific), and the page size is already what the config says - the abi block above is derived from it and scripts/abi.py gate fails the image bake if the two ever drift.",
+        "shaProvenance": "Same pinned QTS 5.2.3 kernel archive as the armv7 and x86_64-5.10 rows (CI-verified sha256); only the extracted tree (linux-4.14) and the kernel_cfg differ.",
+        "symversNote": "The linux-4.14 tree in this drop ships no Module.symvers at all, so modpost warns rather than resolves; make.buildVmlinux generates the real export list from this config so the arm64 build gets an actual symbol check instead of a warning."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "Cross Toolchain SDK (arm64).tar.gz",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/Cross.Toolchain.SDK.arm64.tar.gz"
+        ],
+        "shaProvenance": "Pinned from a measured fetch, not from a vendor page: cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee, first recorded by CI build (arm64-4.2.8-4k) on 2026-12-14 into out/<id>/build-info.json at buildEnv.fetched.toolchainArchiveSha256 (scripts/fetch-target-artifacts.sh computes it and warns when the row is unpinned), then re-measured independently by the toolchain-hash workflow (run 49240133771) before that same verified download was re-hosted as this repo's toolchain-assets release asset Cross.Toolchain.SDK.arm64.tar.gz (264,068,123 bytes). CI now fetches our copy: SourceForge answered 503 long enough mid-bake to kill two of eight image bakes on 2026-12-14, and a 264 MB artifact we host ourselves is both faster and the same bytes - the hash above is what ties the two, so the pin is the trust, not the host.",
+        "prefix": "aarch64-QNAP-linux-gnu-",
+        "hostNotes": "Unpacks to aarch64-QNAP-linux-gnu/{bin,lib,...}; fetch-target-artifacts.sh extracts with --strip-components=1, so the compiler lands at /opt/toolchain/bin/aarch64-QNAP-linux-gnu-gcc and scripts/{prepare-kernel-tree,build-target}.sh pick it up through their /opt/toolchain fallback. Unpacked by scripts/fetch-target-artifacts.sh, its own sha256 verified against the pin above, in every arm64 build-env image since 2026-12-14. That the archive's x86_64 host binaries run on a modern distro is proven twice over: our own images bake it on ubuntu:20.04 (gcc-9 host tools - new enough for the 5.10 tree, old enough that the 4.2 tree's host tools dodge gcc-10's -fno-common), and the Feb 2026 QNAP module write-up write-up compiles a QTS 5.2.3 arm64 module with exactly this archive (ARCH=arm64, CROSS_COMPILE=<path>/aarch64-QNAP-linux-gnu/bin/aarch64-QNAP-linux-gnu-, tree GPL_QTS/src/linux-5.10, config kernel_cfg/TS-X33/linux-5.10-arm64.config) on Fedora 43, and lmartinking/qnap-cross-sdk-container runs it on debian:bookworm-slim. Our images are ubuntu:20.04 (gcc-9 host tools: new enough for the 5.10 tree, old enough that the 4.2 tree's host tools do not hit gcc-10's -fno-common breakage).",
+        "sha256": "cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee",
+        "compilerMeasured": "Measured, not inferred: aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113 - the banner reported by the SDK this row builds with, recorded by CI into buildEnv.compiler. It is byte-identical to CONFIG_CC_VERSION_TEXT in the drop's own kernel_cfg/TS-X35EU/linux-5.10-arm64.config, which is the strongest available evidence that this archive is QNAP's arm64 toolchain of that era. It does NOT match every arm64 config: kernel_cfg/TS-X33 and the x86_64 configs record 'gcc (Debian 4.9.2-10) 4.9.2', so QNAP built these kernels with more than one compiler. A module does not have to match its kernel's compiler - vermagic carries no compiler, CONFIG_MODVERSIONS is off, so the accepted checks are the config, the abiKey, the ELF machine and an actual load.",
+        "_retired": {
+          "urls": [
+            "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz",
+            "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20Tool%20Chains/Cross%20Toolchain%20SDK%20%28arm64%29.tar.gz/download?viasf=1"
+          ],
+          "note": "QNAP's SourceForge 'QNAP NAS Tool Chains' folder, the upstream home of this SDK. Kept here because it is the provenance of the bytes: re-host into toolchain-assets was verified against these downloads by sha256, and if our asset ever goes missing these are still the URLs to re-fetch from (expect 503 bursts and long backoff)."
+        }
+      },
+      "firmware": {
+        "qts": [
+          "5.0.x",
+          "5.1.x",
+          "5.2.x (arm64 models on the 4.14 arm64 line (64 KB pages, and CONFIG_PREEMPT=y, unlike every other row in this matrix))"
+        ],
+        "models": [
+          "kernel_cfg platform T (same ABI)",
+          "kernel_cfg platform R (same ABI)",
+          "kernel_cfg platform - (same ABI)",
+          "kernel_cfg platform X (same ABI)",
+          "kernel_cfg platform X (same ABI)"
+        ],
+        "caveat": "No aarch64 device has been captured, so no retail model is claimed for this row: the platform codes are what the GPL drop names, and the platform->SKU mapping is unverified from here. A module of the wrong page size for the box LOADS and misparses packets instead of failing, so do not hand this one to a box without checking awk '/^KernelPageSize:/{print $2; exit}' /proc/self/smaps first."
+      },
+      "status": "built-only",
+      "_todo": "capture on an aarch64 box of this family (uname -r, KernelPageSize, /proc/config.gz, vermagic of the loaded module) -> pin vermagic, rise to device-verified. First: get a green build in CI (see _evidence for what blocked this one) and read the Module.symvers entry count the vmlinux build produced - if a symbol r8152 needs is genuinely not exported by this config, the row cannot ship and the reason goes in the README gap list, not into a workaround.",
+      "_evidence": "2026-12-14: config read in full from the QTS 5.2.3 GPL drop (GPL_QTS/kernel_cfg/TR-XX/linux-4.14-arm64.config); toolchain = QNAP's published arm64 SDK, sha256 cfb3b5984d923359c128bd375d59d3aca2018715280474815b74d6f533d1ecee and banner 'aarch64-QNAP-linux-gnu-gcc (Linaro GCC 5.3-2016.02) 5.3.1 20160113' both measured by CI in the image bake; module not built yet: compatibility.h re-defines linkmode_* against QNAP's backported include/linux/linkmode.h (fixed by local fix linkmode-bitops-4-14-backport)"
+    },
+    {
+      "id": "x86_64-5.10.60-qnap",
+      "arch": "x86_64",
+      "crossCompile": null,
+      "releaseLabel": "QTS-5.x_linux-5.10_x86_64",
+      "qdkArch": "x86_64",
+      "kernelrelease": "5.10.60-qnap",
+      "abi": {
+        "arch": "x86_64",
+        "pageSizeKb": 4,
+        "unameM": "x86_64",
+        "payloadKey": "x86_64-4k",
+        "note": "x86_64 has no selectable kernel page size (no CONFIG_*_PAGE_SIZE symbols; 4 kB always). Pinned anyway: kernelrelease 5.10.60-qnap is shared with the arm64 platforms (kernel_cfg TS-X16/TS-X33/TS-X42 4KB, TS-X35EU 64KB in the same 5.2.3 drop), so the arch half of this key is what stops an arm64 module being picked here. Scanned 2026-12-14: all 41 kernel_cfg/linux-5.10-x86_64.config copies agree (CONFIG_X86_64=y, HIGHMEM=n, SMP=y, PREEMPT_VOLUNTARY=y, MODVERSIONS unset, LOCALVERSION=-qnap)."
+      },
+      "vermagic": "5.10.60-qnap SMP mod_unload",
+      "vermagicProvenance": "community captures (hooyao/qnap-rtl8159-driver README, Totem974/qnap-ch341-infosec-ups): no modversions on this kernel; confirm on a device before status rise",
+      "make": {
+        "arch": "x86",
+        "crossCompile": null,
+        "archNote": "kernel ARCH for x86_64 builds is 'x86' (SRCARCH=64); ARCH=x86_64 breaks kconfig/defconfig targets",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:x86_64-5.10.60-qnap",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (an earlier page-transcribed pin was wrong; CI caught it via fetch verification)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-5.10",
+          "treePath": "GPL_QTS/src/linux-5.10"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X65U/linux-5.10-x86_64.config"
+        },
+        "configTweaks": [],
+        "prebuiltTree": true,
+        "prebuiltEvidence": "GPL release ships the configured+built tree incl. Module.symvers; hooyao/qnap-rtl8159-driver CI builds working modules against it on Ubuntu 20.04 (gcc-9). CONFIG_MODVERSIONS is off, so CRCs are not enforced; gcc-9 host chosen to match that proven combination.",
+        "shaProvenance": "SourceForge per-file SHA-256, verified off the /download pages 2026-12-14",
+        "symversArch": "x86",
+        "symversNote": "This is the arch GPL_QTS/src/linux-5.10/Module.symvers (14482 entries) was built for, so this row is the one case where the shipped file is correct and modpost can actually resolve symbols. The arm64 rows on the same tree get kernel.symversArch='x86' too, which is what makes prepare-kernel-tree.sh move the file aside for them."
+      },
+      "toolchain": {
+        "mode": "none",
+        "name": null,
+        "hostNotes": "host gcc-9 (Ubuntu 20.04 image). Kernel itself was built with x86_64-QNAP-linux-gnu-gcc 4.9.2 (UrBackup forum + luu.moe /proc/version captures) - pre-rethunk era, host-gcc modules proven by hooyao. One gcc per row, pinned via the image."
+      },
+      "firmware": {
+        "qts": [
+          "5.0.x",
+          "5.1.x",
+          "5.2.x (x86_64 models on the 5.10 platform line)"
+        ],
+        "models": [
+          "TS-x64 family",
+          "TS-x64U family",
+          "TS-x73U family",
+          "TS-x78U family"
+        ],
+        "caveat": "Older x86_64 boxes are NOT assumed to be on 4.2.8: scanned 2026-12-14, neither the QTS 5.0.0 (42 configs) nor the QTS 5.2.3 (58 configs) GPL drop contains a linux-4.2-x86_64 kernel_cfg at all. What the drops do hold for x86_64 is linux-4.14-x86_64 (TS-X53E, TS-X64 -> kernelrelease 4.14.24-qnap, 4KB) and linux-5.10-x86_64 (41 platforms, incl. TS-X51/X51A/X53*/XA*, HS-251, Mustang-200, the QGD switches). So a TS-251-class box needs its own capture (uname -r + /proc/config.gz) before any row is promised to it - a kernel that is not in the payload gets 'no build for this kernel' and keeps the stock driver: never a wrong-net, never a broken boot."
+      },
+      "status": "built-only",
+      "_todo": "load-test on a TS-x64/x73U device, capture vermagic exactly",
+      "_evidence": [
+        "https://github.com/hooyao/qnap-rtl8159-driver (archetype: same driver, QDK+CI, x86_64 5.10)",
+        "https://qiita.com/naokiwa/items/dd6cf76a9c58abe2e107 (5.10 build, kernel_cfg layout)",
+        "https://forums.urbackup.org/t/qnap-x86-server-problems-restarting-the-nas/13455 (gcc 4.9.2 capture)"
+      ]
+    },
+    {
+      "id": "x86_64-6.6.32-qnap",
+      "arch": "x86_64",
+      "crossCompile": null,
+      "releaseLabel": "QuTS-hero-h6.0.0_linux-6.6_x86_64",
+      "qdkArch": "x86_64",
+      "kernelrelease": "6.6.32-qnap",
+      "abi": {
+        "arch": "x86_64",
+        "pageSizeKb": 4,
+        "unameM": "x86_64",
+        "payloadKey": "x86_64-4k",
+        "note": "4 kB always on x86_64. Derived from the .config shipped inside the h6.0.0 tree (the row's cfg.path), which scripts/abi.py gate checks at bake time; scripts/abi.py reads CONFIG_X86_64 for arch and needs no page-size symbol here. QuTS hero h6 arm64 boxes, if any, share the kernelrelease and are a separate row with their own abi."
+      },
+      "vermagic": null,
+      "vermagicProvenance": "not yet captured on a device; the shipped tree .config (SMP, PREEMPT_VOLUNTARY+DYNAMIC, no MODVERSIONS, MODULE_UNLOAD) predicts 'SMP preempt mod_unload', matching the second-hand quotes - but do NOT pin until captured via scripts/capture-device-profile.sh on a QuTS hero h6 box",
+      "make": {
+        "arch": "x86",
+        "crossCompile": null,
+        "archNote": "kernel ARCH for x86_64 builds is 'x86' (SRCARCH=64)",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:x86_64-6.6.32-qnap",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_h6.0.0.3500.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_h6.0.0.3500.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "d605cb35a27a24d34a51eb9a56d54b27f06629f01f0cae7a96163c62241f9547"
+          },
+          {
+            "name": "QTS_Kernel_h6.0.0.3500.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "878cd964efd108109ac57faaf9ca7ae0d4b012989255ec8e32dca72dd66a2578"
+          }
+        ],
+        "extract": {
+          "include": "src/kernel/Kernel/linux-6.6",
+          "treePath": "src/kernel/Kernel/linux-6.6"
+        },
+        "cfg": {
+          "include": "src/kernel/Kernel/linux-6.6/.config",
+          "path": "src/kernel/Kernel/linux-6.6/.config",
+          "cfgNote": "h6.0.0 GPL layout differs from 5.2.3: tree at src/kernel/Kernel/linux-6.6 (not GPL_QTS/src/*), and kernel_cfg/<model>/linux-6.6.cfg are ~200B per-model fragments (only TS-X85 carries a full config). The authoritative build config is the .config shipped inside the tree - use it verbatim."
+        },
+        "configTweaks": [],
+        "prebuiltTree": true,
+        "prebuiltEvidence": "Tree ships the build .config (CONFIG_LOCALVERSION=-qnap -> kernelrelease 6.6.32-qnap, CONFIG_CC_VERSION_TEXT x86_64-QNAP_gcc13-linux-gnu-gcc 13.2.0) and a populated root Module.symvers (15957 lines, measured locally 2026-12-14), so modpost needs no vmlinux build; CONFIG_MODVERSIONS is off, CRCs not enforced.",
+        "shaProvenance": "sha256 measured locally 2026-12-14 from the downloads.sourceforge.net streams (parts .0/.1 concatenate to one 694 MB gzip; part .0 matches the earlier page-derived d605cb35 pin). Folder: https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/ (released 2026-12-10)"
+      },
+      "toolchain": {
+        "mode": "none",
+        "name": null,
+        "hostNotes": "host gcc-13 (Ubuntu 24.04 image): the shipped kernel .config says CONFIG_CC_VERSION_TEXT=x86_64-QNAP_gcc13-linux-gnu-gcc (GCC) 13.2.0 - exact major/minor match. One gcc per row, pinned via the image."
+      },
+      "firmware": {
+        "qts": [
+          "h6.0.0 (QuTS hero, x86_64 6.6 platform line)"
+        ],
+        "models": [
+          "QuTS hero h6.0.0 x86_64 models - GPL kernel_cfg names in this drop: TS-X55/X65/X67/X72/X73A/X74/X74P/X75/X77/X77AX/X83/X85/X85U/X87X/X88/X88A/X88U/X89/X90/XA83 (retail SKU mapping to be captured on device)"
+        ],
+        "caveat": "Classic QTS 6.x x86_64 models are reported (nasutils, forum.qnap.net.pl) on 6.6.129-qnap, which has no GPL drop on qosgpl yet (checked 2026-12-14); those devices will not match this row's kernelrelease and get the 'unsupported kernel' warning, never a broken boot. Add a 6.6.129 row when QNAP publishes its GPL."
+      },
+      "status": "built-only",
+      "gate": "advisory",
+      "_todo": "device capture on a QuTS hero h6.0.0 box (scripts/capture-device-profile.sh): pin vermagic, map retail SKUs, rise status. Spin off x86_64-6.6.129-qnap when its GPL lands.",
+      "_evidence": [
+        "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/ (owner-supplied pointer, 2026-12-14: the real QNAP 6.6 GPL; supersedes a provisional kernel.org-6.6.129 placeholder that was never a QNAP source)",
+        "https://nasutils.net/assets/qnap-skill/1.0.0-101/references/kernel-modules.md (6.6.x-qnap vermagic + GCC 13.2 quotes, corroborated by the shipped .config)",
+        "https://community.qnap.com/t/6-6-32-qnap-kernel-sources/4826 (QNAP staff on GPL lag)"
+      ]
+    }
+  ]
+}

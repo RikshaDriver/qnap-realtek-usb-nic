@@ -1,0 +1,183 @@
+name: CI
+
+# Matrix build in baked build-env images + all repo gates. Also callable
+# (nightly-drift reuses it verbatim).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    outputs:
+      include: ${{ steps.emit.outputs.include }}
+      driverVersion: ${{ steps.emit.outputs.driverVersion }}
+      packageName: ${{ steps.emit.outputs.packageName }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: matrix sanity
+        run: python3 scripts/matrix.py check
+      - name: summary
+        run: python3 scripts/matrix.py summary >> "$GITHUB_STEP_SUMMARY"
+      - id: emit
+        run: |
+          # standalone assignment: a matrix.py failure must fail the step,
+          # not vanish into echo's exit status
+          inc="$(python3 scripts/matrix.py emit)"
+          echo "include=$inc" >> "$GITHUB_OUTPUT"
+          echo "driverVersion=$(python3 -c 'import json;print(json.load(open("matrix.json"))["driver"]["version"])')" >> "$GITHUB_OUTPUT"
+          echo "packageName=$(python3 -c 'import json;print(json.load(open("matrix.json"))["package"]["name"])')" >> "$GITHUB_OUTPUT"
+
+  repo-gates:
+    needs: matrix
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: fix registry is green
+        run: |
+          bash scripts/check-local-fixes.sh
+          bash scripts/check-local-fixes.sh --json > fixes-report.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fixes-report
+          path: fixes-report.json
+      - name: udev rules lint
+        run: |
+          if command -v udevadm >/dev/null && udevadm verify --help >/dev/null 2>&1; then
+            udevadm verify driver/50-usb-realtek-net.rules
+          else
+            echo "udevadm verify unavailable; structural check only"
+            tail -n 1 driver/50-usb-realtek-net.rules | grep -q 'usb_realtek_net_end'
+          fi
+      - name: QPKG scaffold contract
+        run: bash scripts/check-package.sh "${{ needs.matrix.outputs.packageName }}" "${{ needs.matrix.outputs.driverVersion }}"
+      - name: payload selection tests
+        run: bash scripts/test-loader-selection.sh
+      - name: shell syntax
+        run: |
+          shopt -s nullglob
+          # scripts/ are bash (mapfile, arrays); package/ files must parse as
+          # POSIX sh - that asymmetry is deliberate (NAS runs busybox sh).
+          for s in scripts/*.sh; do bash -n "$s"; done
+          for s in package/shared/*.sh; do sh -n "$s"; done
+          sh -n package/package_routines
+          sh -n package/qpkg.cfg
+      - name: python syntax
+        run: python3 -m py_compile scripts/matrix.py scripts/make-icons.py
+
+  build:
+    needs: [matrix, repo-gates]
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+      # Each module's build-info.json names the commit that produced it. The
+      # build-env image has no git and the build runs inside it, so the source
+      # identity has to come from the runner; build-target.sh forwards these two
+      # into the container. Without them the artifact reports namedBy=unknown
+      # and a row's device-verified claim rests on srcversion alone.
+      SRC_COMMIT: ${{ github.sha }}
+      SRC_REF: ${{ github.ref_name }}
+    strategy:
+      fail-fast: false
+      # matrix.py emit prints {"include":[...]} - assign the whole object
+      matrix: ${{ fromJson(needs.matrix.outputs.include) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - name: Ensure build-env image (pull, or build from repo on first run)
+        run: |
+          if docker manifest inspect "${{ matrix.image }}" >/dev/null 2>&1; then
+            docker pull "${{ matrix.image }}"
+          else
+            echo "::notice::${{ matrix.image }} not published yet - building locally (run build-env.yml to publish it)"
+            docker build -f "docker/build-env/Dockerfile.${{ matrix.id }}" -t "${{ matrix.image }}" .
+          fi
+      - name: build r8152.ko
+        run: ./scripts/build-target.sh "${{ matrix.id }}"
+      - name: verify artifact
+        run: ./scripts/verify-artifacts.sh "${{ matrix.id }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          # Explicit list = the upload contract (only these three files).
+          # v4 roots the artifact at the common ancestor, so the artifact
+          # holds bare file names - the download side restores out/<id>/.
+          name: ko-${{ matrix.id }}
+          path: |
+            out/${{ matrix.id }}/r8152.ko
+            out/${{ matrix.id }}/build-info.json
+            out/${{ matrix.id }}/sha256sums.txt
+          if-no-files-found: error
+
+  qpkg:
+    needs: [matrix, build]
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ko-*
+          path: .
+          # NO merge-multiple: upload-artifact v4 roots each artifact at its
+          # common ancestor = bare file names (measured on run 49208583805),
+          # so merging rows would overwrite one kernel's r8152.ko with the
+          # next's. Without it each artifact lands in ./ko-<id>/ (verified
+          # with `gh run download`); the next step restores out/<id>/.
+      - name: restore out/<id>/ layout
+        run: |
+          shopt -s nullglob
+          for d in ko-*; do
+            id="${d#ko-}"
+            mkdir -p "out/$id"
+            mv "$d"/* "out/$id/"
+            rmdir "$d" 2>/dev/null || true
+          done
+          find out -type f | sort
+      - name: qpkg build (smoke - skips rows without artifacts)
+        run: ./scripts/qpkg-build.sh "${GITHUB_RUN_NUMBER}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: qpkg-dist
+          path: dist/
+          if-no-files-found: error

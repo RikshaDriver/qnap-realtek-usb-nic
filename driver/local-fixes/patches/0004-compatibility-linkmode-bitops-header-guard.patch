@@ -1,0 +1,56 @@
+# local-fix: linkmode-bitops-kernel-header-provided
+# file:    compatibility.h
+# why:     The three linkmode bitop fallbacks are guarded by
+#          LINUX_VERSION_CODE < 4.20.0, because that is where
+#          include/linux/linkmode.h grew linkmode_set_bit(),
+#          linkmode_clear_bit() and linkmode_test_bit() (upstream commit
+#          b31cdffa2329 "net: phy: Move linkmode helpers to somewhere public",
+#          first released in v4.20). QNAP backported that entire header into the
+#          linux-4.14 tree of its QTS 5.2.3 GPL release, so on a QNAP 4.14.24 box
+#          (matrix row arm64-4.14.24-qnap-64k, platform TR-XX) the version check
+#          is wrong and the build dies with "error: redefinition of
+#          linkmode_set_bit" / "note: previous definition
+#          ./include/linux/linkmode.h:41". Ask the preprocessor the question that
+#          actually matters - does the kernel header exist - instead of guessing
+#          from a version.
+# anchors: linkmode_mod_bit() definition (must stay outside the guard), the
+#          closing "#endif /* LINUX_VERSION_CODE < KERNEL_VERSION(4,20,0) */"
+# notes:   Keep the "!defined(__has_include)" disjunct: it is what preserves the
+#          old behaviour on compilers without __has_include (the armv7 toolchain
+#          is Linaro 4.8; the arm64 one is Linaro 5.3 and has it). linkmode_mod_bit()
+#          must stay outside: QNAP's backported header has set/clear/change/test
+#          but not mod_bit. Both branches are compiled by real matrix rows - 4.2
+#          trees have no linkmode.h at all (block in), QNAP 4.14 has it (block
+#          out) - so a wrong predicate shows up as a red build, not as a runtime
+#          surprise.
+diff --git a/compatibility.h b/compatibility.h
+--- a/compatibility.h
++++ b/compatibility.h
+@@ -570,2 +570,23 @@
+ #endif
++	/* include/linux/linkmode.h is where the kernel grew linkmode_set_bit(),
++	 * linkmode_clear_bit() and linkmode_test_bit() ("net: phy: Move linkmode
++	 * helpers to somewhere public", b31cdffa2329, first released in v4.20),
++	 * which is why the guard around these fallbacks ends at 4.20.0. Version
++	 * alone is not enough: QNAP backported that whole header into the 4.14.24
++	 * tree of its QTS 5.2.3 GPL release, so on a QNAP 4.14 box the version
++	 * check says "define them" while the kernel already has them
++	 * (error: redefinition of 'linkmode_set_bit'; note: previous definition
++	 * ./include/linux/linkmode.h:41, measured on arm64-4.14.24-qnap).
++	 * So ask the kernel whether it provided the header, by its include guard,
++	 * rather than guessing from the version: r8152.c pulls in <linux/phy.h>
++	 * and <linux/mii.h> (lines 7-8) well before compatibility.h (line 34),
++	 * and those bring linkmode.h with them on every tree that has it. Both
++	 * spellings are tested because QNAP's backport guards on __LINKMODE_H
++	 * where upstream guards on __LINUX_LINKMODE_H. __has_include() is
++	 * deliberately not used: the Linaro 4.8 that builds the armv7 row cannot
++	 * parse it inside an #if expression ("missing binary operator before
++	 * token") and the Linaro 5.3 arm64 SDK does not implement it at all,
++	 * which is how the first attempt at this broke both rows.
++	 */
++#if !defined(__LINKMODE_H) && !defined(__LINUX_LINKMODE_H)
+ 	static inline void linkmode_set_bit(int nr, volatile unsigned long *addr)
+@@ -584,2 +605,3 @@
+ 	}
++#endif
+ 

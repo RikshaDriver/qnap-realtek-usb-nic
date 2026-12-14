@@ -1,0 +1,16 @@
+name: Nightly drift check
+
+# Full CI on a schedule: catches toolchain/kernel-source rot and QNAP silently
+# changing GPL artifacts long before a user reports an undownloadable release.
+
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml

@@ -1,0 +1,26 @@
+# build-env: x86_64 6.6.32-qnap (QuTS hero h6.0.0)
+# Ubuntu 24.04 = gcc-13: the QNAP GPL tree's shipped .config records
+# CONFIG_CC_VERSION_TEXT "x86_64-QNAP_gcc13-linux-gnu-gcc (GCC) 13.2.0" -
+# exact match. Kernel source is the real QNAP GPL drop (qosgpl, QuTS Hero
+# 6.0.0): prebuilt tree + shipped .config + shipped Module.symvers, so no
+# vmlinux build. All version pins live in matrix.json.
+FROM ubuntu:24.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
+      build-essential bc bison flex libssl-dev libelf-dev \
+      kmod cpio rsync xz-utils curl ca-certificates python3; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY matrix.json /opt/matrix.json
+COPY scripts /opt/scripts
+WORKDIR /opt
+
+RUN bash /opt/scripts/fetch-target-artifacts.sh x86_64-6.6.32-qnap /opt \
+ && bash /opt/scripts/prepare-kernel-tree.sh x86_64-6.6.32-qnap \
+ && rm -rf /opt/archives /var/lib/apt/lists/*
+
+LABEL io.r8152.build-env="x86_64-6.6.32-qnap"
+ENV R8152_KERNELDIR=/opt/kernel
