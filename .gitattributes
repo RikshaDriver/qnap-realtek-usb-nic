@@ -1,0 +1,22 @@
+# Everything in the repo is LF (the NAS scripts and vendor files require it;
+# patch context matching depends on it - MIGRATION D8).
+* text=auto eol=lf
+
+# binaries
+*.gif binary
+*.png binary
+*.ko binary
+*.gz binary
+*.xz binary
+
+# Windows users: never let autocrlf touch these even with global overrides
+*.sh text eol=lf
+package_routines text eol=lf
+qpkg.cfg text eol=lf
+*.rules text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.patch text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+Makefile text eol=lf

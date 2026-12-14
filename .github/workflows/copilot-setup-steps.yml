@@ -1,0 +1,47 @@
+name: Copilot setup steps
+
+# Gives the Copilot coding agent (realtek-upstream-sync) a machine that can
+# actually verify its sync PRs: kernel headers for the driver build, plus the
+# QDK deb so qpkg-build checks can run natively without docker.
+# When Copilot coding agent is ENABLED for this repo it executes these steps
+# at session start by filename (the trigger list here is only for testing from
+# Actions); keep the job named `test` and add a `configure-agent:` trigger if
+# the account starts accepting it. It currently rejects that key outright
+# ("Invalid workflow file: Unexpected value 'configure-agent'"), which turns
+# every push into a spurious red 0s run, so it stays out of `on:`.
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/copilot-setup-steps.yml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Build + QDK dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex libssl-dev libelf-dev \
+            kmod cpio rsync xz-utils jq dos2unix
+          # headers for the runner's own kernel: scripts/build-driver.sh native
+          # path compiles the >=4.3 branch of every guard against these
+          sudo apt-get install -y "linux-headers-$(uname -r)" || \
+            echo "::notice::no matching linux-headers on this runner image"
+          # QDK (qbuild) - lets the agent run scripts/check-package.sh fully;
+          # qpkg-build itself still needs docker (not on Copilot runners)
+          curl -fsSLo /tmp/qdk.deb \
+            https://github.com/qnap-dev/QDK/releases/download/v2.5.4/qdk_2.5.4_amd64.deb
+          sudo apt install -y /tmp/qdk.deb
+          qbuild --help >/dev/null && echo "qbuild ready"
+      - name: tool versions
+        run: |
+          gcc --version | head -n1
+          modinfo --version || true
+          python3 --version

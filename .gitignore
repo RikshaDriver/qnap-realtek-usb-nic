@@ -1,0 +1,46 @@
+# --- build artifacts -------------------------------------------------------
+out/
+dist/
+.cache/
+.import/
+
+# native driver builds inside driver/ (CI/docker builds land in out/ instead)
+*.o
+*.ko
+*.mod
+*.mod.c
+*.symvers
+Module.symvers
+modules.order
+modules.builtin
+.tmp_versions/
+.markers
+.*.cmd
+*.order
+
+# --- local toolchain / kernel staging (fetch-target-artifacts.sh) ----------
+toolchain/
+kernel/
+archives/
+*.tar.gz
+*.tar.xz
+*.tar.bz2
+
+# --- QPKG assembly output (qpkg-build.sh regenerates from out/ + driver/) ---
+package/shared/modules/
+package/shared/50-usb-realtek-net.rules
+package/shared/LICENSE
+
+# --- editors / OS / python ---------------------------------------------------
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+.venv/
+
+# --- scratch -----------------------------------------------------------------
+*.log
+scratch/

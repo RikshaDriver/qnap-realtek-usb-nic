@@ -1,0 +1,277 @@
+{
+  "schemaVersion": 1,
+  "_comment": [
+    "Build matrix: the only source of truth for kernel/toolchain/config/vermagic/",
+    "image facts. The build key is (kernel, toolchain, config) - NEVER 'QTS version':",
+    "all QTS 5.0/5.1/5.2 on one platform line share one kernel (the TS-431P still",
+    "runs 4.2.8 under QTS 5.2.x), so one build covers a whole firmware range.",
+    "Consumers: scripts/matrix.py (single reader), scripts/fetch-target-artifacts.sh,",
+    "scripts/build-target.sh, scripts/verify-artifacts.sh, docker/build-env/Dockerfile.*,",
+    ".github/workflows/*. Scripts read this file through scripts/matrix.py only.",
+    "status: built-only = builds + gates green, never loaded on a NAS.",
+    "        toolchain-verified = compiler string confirmed from a real device capture.",
+    "        verified-on-device = module loaded and passed on a real NAS (needs",
+    "        vermagic pinned + deviceEvidence). Do not advertise above your status.",
+    "vermagic: null = not pinned yet; verify-artifacts records the actual string and",
+    "CI posts it, then it gets pinned here from a device capture before status rises."
+  ],
+  "driver": {
+    "version": "2.22.1",
+    "upstreamRepo": "wget/realtek-r8152-linux",
+    "trackedRef": "v2.22.1.20261021",
+    "sourceDir": "driver"
+  },
+  "package": {
+    "name": "RealtekUSBNIC",
+    "displayName": "Realtek USB NIC Driver",
+    "qdkImage": "openeuler/qdk:2.5.4-oe2403sp4",
+    "signing": "unsigned (document 'Allow unsigned apps'; see docs/qpkg-lifecycle.md)"
+  },
+  "targets": [
+    {
+      "id": "armv7-4.2.8-alpine",
+      "arch": "arm",
+      "crossCompile": "arm-linux-gnueabihf-",
+      "releaseLabel": "QTS-5.x_linux-4.2_arm7_32",
+      "qdkArch": "arm-x41",
+      "qdkArchEvidence": "QDK qinstall.sh assign_arch maps uname -m armv7l -> arm-x41; the arm-x31 payload header actively rejects ARM_AL (Annapurna Alpine) platforms. (verified against QDK qinstall.sh - see docs/references/qdk-notes.md)",
+      "kernelrelease": "4.2.8",
+      "vermagic": null,
+      "make": {
+        "arch": "arm",
+        "crossCompile": "arm-linux-gnueabihf-",
+        "extra": ["CONFIG_CTAP_SHORT=ON"]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:armv7-4.2.8-alpine",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-4.2",
+          "treePath": "GPL_QTS/src/linux-4.2"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X31X/linux-4.2-arm.config"
+        },
+        "configTweaks": [],
+        "shaProvenance": "sha256 measured off the actual download streams 2026-12-14; one QTS 5.2.3 drop now feeds both QTS rows",
+        "_switch": "Moved off GPL_QTS-5.0.0-20211101 (sha 06f2693f..., CI-verified) on owner instruction 2026-12-14: the 5.2.3 drop contains the same GPL_QTS/src/linux-4.2 (Makefile = 4.2.8) and a FULL TS-X31X linux-4.2-arm.config (112,390 B, CONFIG_LOCALVERSION=\"\" -> kernelrelease 4.2.8, CONFIG_MODVERSIONS unset, CONFIG_SMP=y, PREEMPT_NONE=y) from the Feb 2025 generation, much closer to the device kernel rebuilt Nov 2026. Neither drop ships Module.symvers/.config for linux-4.2 (both archives scanned 2026-12-14), so the switch loses nothing."
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.bz2"
+        ],
+        "sha256": "174288d90d10474306cd96fb63895e47a3c3e3925b7f743a4779d77b58b1ea97",
+        "shaProvenance": "measured 2026-12-14 on the owner's original 2013-era .bz2 distribution, re-hosted as this repo's 'toolchain-assets' release because releases.linaro.org is dead upstream; this is the exact toolchain generation the device kernel was built with (see deviceEvidence procVersion)",
+        "md5": "07bf50a5192b9bbee4814fbfa30fcdd0",
+        "md5Provenance": "measured on the same re-hosted .bz2; the historical launchpad pin (17ade555...) is the .xz variant of identical content",
+        "hostNotes": "32-bit x86 host binaries (ELF32 verified on the archive): the armv7 image installs dpkg --add-architecture i386 + libc6:i386 libstdc++6:i386 zlib1g:i386; unpacked to /opt/toolchain.",
+        "_retired": {
+          "urls": [
+            "https://releases.linaro.org/archive/13.10/components/toolchain/binaries/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.xz",
+            "https://launchpad.net/linaro-toolchain-binaries/trunk/2013.10/+download/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.xz"
+          ],
+          "md5": "17ade5558d9294cabb573b8b31f55b11"
+        }
+      },
+      "firmware": {
+        "qts": ["4.5.x", "5.0.x", "5.1.x", "5.2.x"],
+        "models": ["TS-x31P family", "TS-431P", "TS-431P2", "TS-231P2", "TS-251 family (Alpine/Intel, 4.2.8)"]
+      },
+      "status": "toolchain-verified",
+      "deviceEvidence": [
+        {
+          "captured": "2026-12-14",
+          "device": "user TS-431P (QTS 5.2.x)",
+          "uname": "4.2.8",
+          "procVersion": "Linux version 4.2.8 (root@mini-builder-05) (gcc version 4.8.2 20131014 (prerelease) (crosstool-NG linaro-1.13.1-4.8-2013.10 - Linaro GCC 2013.10) ) #2 SMP Sat Nov 14 05:14:56 CST 2026",
+          "matches": "kernel 4.2.8 + Linaro 4.8-2013.10 == this row's pin; note QNAP rebuilt the 4.2.8 kernel Nov 2026 under QTS 5.2.x - kernel keyed to platform, not QTS version"
+        }
+      ],
+      "_todo": "pin vermagic + rise status after capture-device-config.sh on the TS-431P",
+      "_evidence": [
+        "https://gist.github.com/RikshaDriver/0388ba3f38f89eb975ebb0b915860ec2 (proven recipe, TS-431P)",
+        "https://forum.qnap.net.pl/llms/guidelines.md (firmware -> kernel mapping)"
+      ]
+    },
+    {
+      "id": "x86_64-5.10.60-qnap",
+      "arch": "x86_64",
+      "crossCompile": null,
+      "releaseLabel": "QTS-5.x_linux-5.10_x86_64",
+      "qdkArch": "x86_64",
+      "kernelrelease": "5.10.60-qnap",
+      "vermagic": "5.10.60-qnap SMP mod_unload",
+      "vermagicProvenance": "community captures (hooyao/qnap-rtl8159-driver README, Totem974/qnap-ch341-infosec-ups): no modversions on this kernel; confirm on a device before status rise",
+      "make": {
+        "arch": "x86",
+        "crossCompile": null,
+        "archNote": "kernel ARCH for x86_64 builds is 'x86' (SRCARCH=64); ARCH=x86_64 breaks kconfig/defconfig targets",
+        "extra": ["CONFIG_CTAP_SHORT=ON"]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:x86_64-5.10.60-qnap",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (an earlier page-transcribed pin was wrong; CI caught it via fetch verification)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-5.10",
+          "treePath": "GPL_QTS/src/linux-5.10"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X65U/linux-5.10-x86_64.config"
+        },
+        "configTweaks": [],
+        "prebuiltTree": true,
+        "prebuiltEvidence": "GPL release ships the configured+built tree incl. Module.symvers; hooyao/qnap-rtl8159-driver CI builds working modules against it on Ubuntu 20.04 (gcc-9). CONFIG_MODVERSIONS is off, so CRCs are not enforced; gcc-9 host chosen to match that proven combination.",
+        "shaProvenance": "SourceForge per-file SHA-256, verified off the /download pages 2026-12-14"
+      },
+      "toolchain": {
+        "mode": "none",
+        "name": null,
+        "hostNotes": "host gcc-9 (Ubuntu 20.04 image). Kernel itself was built with x86_64-QNAP-linux-gnu-gcc 4.9.2 (UrBackup forum + luu.moe /proc/version captures) - pre-rethunk era, host-gcc modules proven by hooyao. One gcc per row, pinned via the image."
+      },
+      "firmware": {
+        "qts": ["5.0.x", "5.1.x", "5.2.x (x86_64 models on the 5.10 platform line)"],
+        "models": ["TS-x64 family", "TS-x64U family", "TS-x73U family", "TS-x78U family"],
+        "caveat": "OLD x86_64 models on QTS 5.x still run kernel 4.2.8 (kernel_cfg/linux-4.2-x86_64.config exists in the 5.0.0 GPL release). They will not match this module at install time and get the 'unsupported kernel' warning - not a wrong-net, never a broken-boot (D5). A future row x86_64-4.2.8 covers them."
+      },
+      "status": "built-only",
+      "_todo": "load-test on a TS-x64/x73U device, capture vermagic exactly",
+      "_evidence": [
+        "https://github.com/hooyao/qnap-rtl8159-driver (archetype: same driver, QDK+CI, x86_64 5.10)",
+        "https://qiita.com/naokiwa/items/dd6cf76a9c58abe2e107 (5.10 build, kernel_cfg layout)",
+        "https://forums.urbackup.org/t/qnap-x86-server-problems-restarting-the-nas/13455 (gcc 4.9.2 capture)"
+      ]
+    },
+    {
+      "id": "x86_64-6.6.32-qnap",
+      "arch": "x86_64",
+      "crossCompile": null,
+      "releaseLabel": "QuTS-hero-h6.0.0_linux-6.6_x86_64",
+      "qdkArch": "x86_64",
+      "kernelrelease": "6.6.32-qnap",
+      "vermagic": null,
+      "vermagicProvenance": "not yet captured on a device; the shipped tree .config (SMP, PREEMPT_VOLUNTARY+DYNAMIC, no MODVERSIONS, MODULE_UNLOAD) predicts 'SMP preempt mod_unload', matching the second-hand quotes - but do NOT pin until captured via scripts/capture-device-profile.sh on a QuTS hero h6 box",
+      "make": {
+        "arch": "x86",
+        "crossCompile": null,
+        "archNote": "kernel ARCH for x86_64 builds is 'x86' (SRCARCH=64)",
+        "extra": ["CONFIG_CTAP_SHORT=ON"]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:x86_64-6.6.32-qnap",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_h6.0.0.3500.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_h6.0.0.3500.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "d605cb35a27a24d34a51eb9a56d54b27f06629f01f0cae7a96163c62241f9547"
+          },
+          {
+            "name": "QTS_Kernel_h6.0.0.3500.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/QTS_Kernel_h6.0.0.3500.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "878cd964efd108109ac57faaf9ca7ae0d4b012989255ec8e32dca72dd66a2578"
+          }
+        ],
+        "extract": {
+          "include": "src/kernel/Kernel/linux-6.6",
+          "treePath": "src/kernel/Kernel/linux-6.6"
+        },
+        "cfg": {
+          "include": "src/kernel/Kernel/linux-6.6/.config",
+          "path": "src/kernel/Kernel/linux-6.6/.config",
+          "cfgNote": "h6.0.0 GPL layout differs from 5.2.3: tree at src/kernel/Kernel/linux-6.6 (not GPL_QTS/src/*), and kernel_cfg/<model>/linux-6.6.cfg are ~200B per-model fragments (only TS-X85 carries a full config). The authoritative build config is the .config shipped inside the tree - use it verbatim."
+        },
+        "configTweaks": [],
+        "prebuiltTree": true,
+        "prebuiltEvidence": "Tree ships the build .config (CONFIG_LOCALVERSION=-qnap -> kernelrelease 6.6.32-qnap, CONFIG_CC_VERSION_TEXT x86_64-QNAP_gcc13-linux-gnu-gcc 13.2.0) and a populated root Module.symvers (15957 lines, measured locally 2026-12-14), so modpost needs no vmlinux build; CONFIG_MODVERSIONS is off, CRCs not enforced.",
+        "shaProvenance": "sha256 measured locally 2026-12-14 from the downloads.sourceforge.net streams (parts .0/.1 concatenate to one 694 MB gzip; part .0 matches the earlier page-derived d605cb35 pin). Folder: https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/ (released 2026-12-10)"
+      },
+      "toolchain": {
+        "mode": "none",
+        "name": null,
+        "hostNotes": "host gcc-13 (Ubuntu 24.04 image): the shipped kernel .config says CONFIG_CC_VERSION_TEXT=x86_64-QNAP_gcc13-linux-gnu-gcc (GCC) 13.2.0 - exact major/minor match. One gcc per row, pinned via the image."
+      },
+      "firmware": {
+        "qts": ["h6.0.0 (QuTS hero, x86_64 6.6 platform line)"],
+        "models": ["QuTS hero h6.0.0 x86_64 models - GPL kernel_cfg names in this drop: TS-X55/X65/X67/X72/X73A/X74/X74P/X75/X77/X77AX/X83/X85/X85U/X87X/X88/X88A/X88U/X89/X90/XA83 (retail SKU mapping to be captured on device)"],
+        "caveat": "Classic QTS 6.x x86_64 models are reported (nasutils, forum.qnap.net.pl) on 6.6.129-qnap, which has no GPL drop on qosgpl yet (checked 2026-12-14); those devices will not match this row's kernelrelease and get the 'unsupported kernel' warning, never a broken boot. Add a 6.6.129 row when QNAP publishes its GPL."
+      },
+      "status": "built-only",
+      "gate": "advisory",
+      "_todo": "device capture on a QuTS hero h6.0.0 box (scripts/capture-device-profile.sh): pin vermagic, map retail SKUs, rise status. Spin off x86_64-6.6.129-qnap when its GPL lands.",
+      "_evidence": [
+        "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QuTS%20Hero%206.0.0/ (owner-supplied pointer, 2026-12-14: the real QNAP 6.6 GPL; supersedes a provisional kernel.org-6.6.129 placeholder that was never a QNAP source)",
+        "https://nasutils.net/assets/qnap-skill/1.0.0-101/references/kernel-modules.md (6.6.x-qnap vermagic + GCC 13.2 quotes, corroborated by the shipped .config)",
+        "https://community.qnap.com/t/6-6-32-qnap-kernel-sources/4826 (QNAP staff on GPL lag)"
+      ]
+    }
+  ]
+}

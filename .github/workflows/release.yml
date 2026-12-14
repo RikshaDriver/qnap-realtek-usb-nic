@@ -1,0 +1,175 @@
+name: Release
+
+# Tag v<driver-version>-r<release-number> (e.g. v2.22.1-r1) -> full matrix
+# build -> generic .qpkg + per-kernel zips -> GitHub Release.
+# The QPKG release number comes from the tag (QPKG_RELEASE), not the run id.
+
+on:
+  push:
+    tags: ["v*.*.*-r*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "existing tag to release (vX.Y.Z-rN)"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    outputs:
+      version: ${{ steps.split.outputs.version }}
+      release: ${{ steps.split.outputs.release }}
+      driverVersion: ${{ steps.matrix.outputs.driverVersion }}
+      include: ${{ steps.matrix.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: split
+        run: |
+          tag="${GITHUB_REF_NAME:-${{ inputs.tag }}}"
+          case "$tag" in
+            v*.*.*-r*) ;;
+            *) echo "tag '$tag' must look like v2.22.1-r1"; exit 1 ;;
+          esac
+          echo "version=$(echo "$tag" | sed -E 's/^v//; s/-r[0-9]+$//')" >> "$GITHUB_OUTPUT"
+          echo "release=$(echo "$tag" | sed -E 's/.*-r//')" >> "$GITHUB_OUTPUT"
+      - id: matrix
+        run: |
+          python3 scripts/matrix.py check
+          dv="$(python3 -c 'import json;print(json.load(open("matrix.json"))["driver"]["version"])')"
+          if [ "$dv" != "${{ steps.split.outputs.version }}" ]; then
+            echo "tag version '${{ steps.split.outputs.version }}' != matrix driver.version '$dv' - sync matrix.json first"; exit 1
+          fi
+          echo "driverVersion=$dv" >> "$GITHUB_OUTPUT"
+          inc="$(python3 scripts/matrix.py emit)"
+          echo "include=$inc" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: meta
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.meta.outputs.include) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - name: build-env image
+        run: |
+          if docker manifest inspect "${{ matrix.image }}" >/dev/null 2>&1; then
+            docker pull "${{ matrix.image }}"
+          else
+            docker build -f "docker/build-env/Dockerfile.${{ matrix.id }}" -t "${{ matrix.image }}" .
+          fi
+      - run: ./scripts/build-target.sh "${{ matrix.id }}"
+      - run: ./scripts/verify-artifacts.sh "${{ matrix.id }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ko-${{ matrix.id }}
+          # Single directory path on purpose: an explicit multi-file `path:`
+          # list stores files at the artifact root (measured in CI), so the
+          # download's merge-multiple would collide all rows into one pile.
+          path: out/${{ matrix.id }}
+          if-no-files-found: error
+
+  qpkg:
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ko-*
+          path: .
+          # NO merge-multiple: upload-artifact v4 roots each artifact at its
+          # common ancestor = bare file names, so merging rows would
+          # overwrite one kernel's r8152.ko with the next's (measured via
+          # ci.yml run 49208583805). Without it each artifact lands in
+          # ./ko-<id>/; the next step restores out/<id>/.
+      - name: restore out/<id>/ layout
+        run: |
+          shopt -s nullglob
+          for d in ko-*; do
+            id="${d#ko-}"
+            mkdir -p "out/$id"
+            mv "$d"/* "out/$id/"
+            rmdir "$d" 2>/dev/null || true
+          done
+          find out -type f | sort
+      - name: qpkg (all matrix rows required)
+        run: ./scripts/qpkg-build.sh "${{ needs.meta.outputs.release }}" --require-all
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-v${{ needs.meta.outputs.version }}-r${{ needs.meta.outputs.release }}
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: [meta, qpkg]
+    runs-on: ubuntu-latest
+    env:
+      # SHA-256 object-format repo: actions/checkout would git-init sha1;
+      # git honours this env var instead (actions/checkout#1843)
+      GIT_DEFAULT_HASH: sha256
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # SHA-256 repo: GITHUB_SHA is not a fetchable ref
+          ref: ${{ github.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-v${{ needs.meta.outputs.version }}-r${{ needs.meta.outputs.release }}
+          path: dist
+      - name: release notes
+        run: |
+          {
+            echo "### RealtekUSBNIC v${{ needs.meta.outputs.version }} (driver r${{ needs.meta.outputs.release }})"
+            echo
+            echo '```'
+            cat dist/build-info.txt
+            echo '```'
+            echo
+            echo "| file | what |"
+            echo "| --- | --- |"
+            echo "| \`RealtekUSBNIC_*.qpkg\` | generic QPKG - install via App Center > Install Manual (enable *Allow installation of applications without a valid digital signature*) |"
+            echo "| \`r8152_v*_*.zip\` | standalone one-kernel module for hand \`insmod\` instead of the QPKG (check \`uname -r\` first) |"
+            echo
+            echo "**Device verification status per kernel** (do not expect more than this):"
+            python3 scripts/matrix.py summary
+          } > release-notes.md
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.qpkg
+            dist/*.qpkg.md5
+            dist/*.zip
+            dist/build-info.txt
+            dist/SHA256SUMS.txt
+          body_path: release-notes.md
+          fail_on_unmatched_files: true
