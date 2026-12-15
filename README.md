@@ -30,7 +30,7 @@ because one is not enough:
 | Kernel | ABI | Covers | Status |
 | --- | --- | --- | --- |
 | `4.2.8` | `armv7-4k` | Alpine armv7 with 4 KB pages — TS-431P (the verified box); same ABI: platform configs QB-103, TS-X41 | verified-on-device¹ |
-| `4.2.8` | `armv7-32k` | Alpine armv7 with 32 KB pages and `HIGHMEM=y` — platform configs TS-X31X, TS-X31P2, TS-X35, TS-531P (the TS-431P2 / TS-231P2 class); keyed from QNAP's configs, no box in the lab | untested¹ |
+| `4.2.8` | `armv7-32k` | Alpine armv7 with 32 KB pages and `HIGHMEM=y` — platform configs TS-X31X, TS-X31P2, TS-X35, TS-531P (the TS-431P2 / TS-231P2 class); built, no box in the lab | built-only¹ |
 | `4.2.8` | `aarch64-4k` | arm64 on 4 KB pages — platform configs TS-X28A, TS-XA28A | built-only¹ |
 | `4.2.8` | `aarch64-64k` | arm64 on 64 KB pages — TS-X32 (Alpine AL324 class; QNAP documents the TS-932PX as running with 64 KB pages and it is the only SKU this row claims), TS-X35A | built-only¹ |
 | `4.14.24-qnap` | `aarch64-64k` | the arm64 4.14 line — platform config TR-XX | built-only¹ |
@@ -49,13 +49,14 @@ A box whose kernel+ABI has no row is a gap in the table above, not a broken
 install: it gets `no r8152 build for this box: kernel … abi …` in the log and
 keeps the stock driver — never a wrong module, never an unrecoverable boot.
 One row has real hardware behind it (`armv7-4k`, a TS-431P); the other eight are
-CI-built and their `status` says so, and `armv7-32k` has not even been booted
-because no 32 KB-page armv7 box is in the lab. What that last row does buy is the
-silent case: a family whose members (platform configs TS-X31X, TS-X31P2, TS-X35,
-TS-531P) take the 4 KB module happily — vermagic passes, insmod succeeds — and
-then misparse packets, now gets a module built against a config that says 32 KB
-and `HIGHMEM=y`. The rows worth cutting next, and what each `abi` block has to
-pin, are listed in the armv7 row's `_todo`.
+CI-built and their `status` says so — `armv7-32k` among them, built against a
+config the build itself measured as 32 KB + `HIGHMEM=y`, but never booted, because
+no 32 KB-page armv7 box is in the lab. What that last row does buy is the silent
+case: a family whose members (platform configs TS-X31X, TS-X31P2, TS-X35, TS-531P)
+take the 4 KB module happily — vermagic passes, insmod succeeds — and then misparse
+packets, now gets a module built against a config that says 32 KB and `HIGHMEM=y`.
+The rows worth cutting next, and what each `abi` block has to pin, are listed in
+the armv7 row's `_todo`.
 
 ## Why this repo exists
 
