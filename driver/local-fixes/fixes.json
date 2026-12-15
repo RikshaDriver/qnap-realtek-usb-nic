@@ -36,7 +36,7 @@
       "id": "strlcpy-pre-4.3-compat",
       "title": "Fall back to strlcpy() on kernels older than 4.3.0",
       "kind": "build-compat",
-      "status": "local-only",
+      "status": "local-only (the strlcpy half was proposed upstream in wget/realtek-r8152-linux#46 and not taken)",
       "file": "r8152.c",
       "patch": "local-fixes/patches/0001-r8152-strlcpy-pre-4.3-compat.patch",
       "why": "strscpy() was introduced in Linux 4.3.0. The vendor drop calls it unconditionally, so the module fails to build on pre-4.3 kernels (RHEL/CentOS 7 on 3.10, older LTS trees). Wrap both call sites in a LINUX_VERSION_CODE guard and use strlcpy() below 4.3.0.",
@@ -62,8 +62,8 @@
         }
       ],
       "verify": "The strscpy() side of every guard must stay byte-identical to upstream. A modern-kernel build only exercises the #else branch, so also build against a 3.10-based header tree if one is reachable.",
-      "upstreamIssue": null,
-      "notes": "Keep the guard style identical to the rest of the file (tabs, KERNEL_VERSION(x,y,z) with no spaces after commas). Do not convert this into a helper in compatibility.h unless upstream already provides one. Measured drift: hunk 2 needs patch --fuzz from v2.22.1 onwards because upstream changed the line below it to 'ret = pla_ocp_read(...)'; the fuzz placement was verified correct (guard ends immediately after the strscpy() call, before pla_ocp_read)."
+      "upstreamIssue": "https://github.com/wget/realtek-r8152-linux/pull/46",
+      "notes": "Keep the guard style identical to the rest of the file (tabs, KERNEL_VERSION(x,y,z) with no spaces after commas). Do not convert this into a helper in compatibility.h unless upstream already provides one. Measured drift: hunk 2 needs patch --fuzz from v2.21.4 (import commit 67fc21c) onwards because upstream changed the line below it to 'ret = pla_ocp_read(...)'; the fuzz placement was verified correct (guard ends immediately after the strscpy() call, before pla_ocp_read)."
     },
     {
       "id": "asus-0b05-1976-udev",
@@ -97,7 +97,7 @@
       "patch": null,
       "why": "Kernel 6.16 changed the third dev_set_mac_address() argument type. A fresh vendor drop reverts to the old signature, which breaks the build on 6.16+, so the three-way guard has to survive every import.",
       "anchors": [
-        "if (determine_ethernet_addr(tp, &sa) >= 0) {"
+        "if (determine_ethernet_addr(tp, &ss) >= 0) {"
       ],
       "expect": [
         {
@@ -154,7 +154,7 @@
       "status": "local-only",
       "file": "r8152.c",
       "patch": "local-fixes/patches/0003-r8152-kernel-4.2.8-net-compat.patch",
-      "why": "armv7 QNAP NAS run a 4.2.8 tree. The vendor drop calls netif_trans_update() (Linux 4.7+), skb_queue_len_lockless() (4.16+) and in_compat_syscall()/compat_ptr() (4.7+ on arm) unconditionally, and the 4.2.8 build dies with -Werror=implicit-function-declaration. Wrap each site in a LINUX_VERSION_CODE guard with the period-correct fallback (trans_start = jiffies, skb_queue_empty, compat = false).",
+      "why": "armv7 QNAP NAS run a 4.2.8 tree. The vendor drop calls netif_trans_update() (Linux 4.7+), skb_queue_len_lockless() (5.6+) and in_compat_syscall() (4.6+) unconditionally. The QNAP 4.2.8 tree treats an implicit function declaration as an error, so the build stops there; on a tree that only warns, the module builds and insmod fails on the unknown symbol. Wrap each site in a LINUX_VERSION_CODE guard with the period-correct fallback (trans_start = jiffies, skb_queue_empty, compat = false).",
       "anchors": [
         "netif_trans_update(tp->netdev);",
         "WARN_ON(skb_queue_len_lockless(&tp->tx_queue));",
@@ -168,7 +168,7 @@
         },
         {
           "file": "r8152.c",
-          "contains": "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0)",
+          "contains": "#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)",
           "minCount": 1
         },
         {
@@ -178,7 +178,7 @@
         },
         {
           "file": "r8152.c",
-          "contains": "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,7,0) && IS_ENABLED(CONFIG_COMPAT)",
+          "contains": "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,6,0) && IS_ENABLED(CONFIG_COMPAT)",
           "minCount": 2
         },
         {
@@ -189,7 +189,7 @@
       ],
       "verify": "scripts/build-target.sh armv7-4.2.8-alpine must compile clean (the #else branches are only ever compiled there), and at least one x86_64 row must stay green proving the guarded upstream branches are byte-identical.",
       "upstreamIssue": null,
-      "notes": "Measured against QNAP GPL QTS 5.2.3 linux-4.2 headers (2026-12-14): struct compat_ifreq IS backported into QNAP 4.2.8 (compat.h:251) but in_compat_syscall and netif_trans_update are NOT - so QNAP 4.2.8 is not vanilla 4.2.8 and per-symbol guards (not one 4.2/4.7 switch) are the right shape. compat is also forced false when CONFIG_COMPAT is unset: the armv7 kernel is 32-bit and cannot take a 32-bit-compat syscall. compat_ptr lives inside the same guard: on arm it is CONFIG_COMPAT-gated in asm/compat.h. Both r8152.c local fixes are regenerated together: refresh-patches.sh rewrites every patch for a file as the full pristine-to-tree diff, so 0001 and 0003 share hunks and apply idempotently - fixes.json expect checks, not the patch files, are the per-fix authority."
+      "notes": "Measured against QNAP GPL QTS 5.2.3 linux-4.2 headers (2026-12-14): struct compat_ifreq IS backported into QNAP 4.2.8 (compat.h:251) but in_compat_syscall and netif_trans_update are NOT - so QNAP 4.2.8 is not vanilla 4.2.8 and per-symbol guards (not one 4.2/4.7 switch) are the right shape. compat is also forced false when CONFIG_COMPAT is unset: the armv7 kernel is 32-bit and cannot take a 32-bit-compat syscall. compat_ptr sits inside the same guard, but no arm header provides it: compat_ptr appears nowhere under arch/arm/include, and not in asm-generic/compat.h or include/linux/compat.h at v4.6 - so what keeps the compat branch out of the verified build is CONFIG_COMPAT being unset, not an arm header. Both r8152.c local fixes are regenerated together: refresh-patches.sh rewrites every patch for a file as the full pristine-to-tree diff, so 0001 and 0003 share hunks and apply idempotently - fixes.json expect checks, not the patch files, are the per-fix authority. Threshold boundaries measured against mainline on 2026-12-15 (GitHub contents API, raw include/linux/skbuff.h and include/linux/compat.h fetched per tag from torvalds/linux): skb_queue_len_lockless is absent at v4.15, v4.16 and v5.5 and first present at v5.6, so the 4.16 threshold this registry carried before was simply wrong - on any tree from v4.16 to v5.5 it compiled a call to a helper that does not exist there; in_compat_syscall is absent from include/linux/compat.h at v4.5 and present at v4.6, so 4.7 was a release late. No matrix row crosses either boundary (every row is 4.14.24 or older, or 5.10.60 or newer), so a green matrix build does not test these two numbers - the tag probes do."
     },
     {
       "id": "linkmode-bitops-kernel-header-provided",
@@ -198,7 +198,7 @@
       "status": "local-only",
       "file": "compatibility.h",
       "patch": "local-fixes/patches/0004-compatibility-linkmode-bitops-header-guard.patch",
-      "why": "include/linux/linkmode.h is where the kernel grew linkmode_set_bit(), linkmode_clear_bit() and linkmode_test_bit() ('net: phy: Move linkmode helpers to somewhere public', b31cdffa2329, first released in v4.20) - which is why the vendor's guard around these fallbacks ends at 4.20.0. Version alone is not enough: QNAP backported the whole header into the linux-4.14 tree of its QTS 5.2.3 GPL release (extracted GPL_QTS/src/linux-4.14/include/linux/linkmode.h, linkmode_set_bit at line 41, and no linkmode_mod_bit - which is why only the three collide), so building against QNAP 4.14.24 fails with 'error: redefinition of linkmode_set_bit' and 'note: previous definition ./include/linux/linkmode.h:41'. Kernel 4.14.24-qnap is a live matrix row (arm64 TR-XX), so this is not a hypothetical old-kernel path. The probe is the header's own include guard, in both spellings: QNAP's backport guards on __LINKMODE_H where upstream guards on __LINUX_LINKMODE_H.",
+      "why": "include/linux/linkmode.h is where the kernel grew linkmode_set_bit(), linkmode_clear_bit() and linkmode_test_bit() ('net: phy: Move linkmode helpers to somewhere public', b31cdffa2329, first released in v4.20) - which is why the vendor's guard around these fallbacks ends at 4.20.0. Version alone is not enough: QNAP backported the whole header into the linux-4.14 tree of its QTS 5.2.3 GPL release (extracted GPL_QTS/src/linux-4.14/include/linux/linkmode.h, linkmode_set_bit at line 41, and no linkmode_mod_bit - which is why only the three collide), so building against QNAP 4.14.24 fails with 'error: redefinition of linkmode_set_bit' and 'note: previous definition ./include/linux/linkmode.h:41'. Kernel 4.14.24-qnap is a live matrix row (arm64 TR-XX), so this is not a hypothetical old-kernel path. The probe is the header's own include guard, tested under both spellings: upstream and the QNAP backport both guard on __LINKMODE_H (verified against v4.20, v5.10 and v6.6), __LINUX_LINKMODE_H is belt-and-braces for a tree that names it the other way.",
       "anchors": [
         "static inline void linkmode_mod_bit(int nr, volatile unsigned long *addr,",
         "#endif /* LINUX_VERSION_CODE < KERNEL_VERSION(4,20,0) */"
@@ -227,7 +227,7 @@
       ],
       "verify": "Both branches are covered by real matrix builds, which is what makes this checkable and not a guess: arm64-4.14.24-qnap-64k compiles the block OUT (QNAP 4.14 has the header) and armv7-4.2.8-alpine plus both arm64-4.2.8-* rows compile it IN (the 4.2 tree has no linkmode.h at all - verified: that member is absent from GPL_QTS/src/linux-4.2). The 5.10 and 6.6 rows never reach this block (their version is >= 4.20). If a future drop reshapes the guard, re-measure against the tree in matrix.json rather than against kernel.org. Measured, both ways: without this fix the arm64-4.14.24-qnap-64k row fails 'redefinition of linkmode_set_bit' and armv7-4.2.8-alpine fails to even preprocess the line; with it, CI has to show 4.2.8 compiling the fallbacks in and 4.14.24 taking the kernel's.",
       "upstreamIssue": null,
-      "notes": "The predicate is header presence, not a version range, on purpose: the only reason the version guard can be wrong is vendor backporting, and 'did the kernel provide this header' is the question actually being asked - its include guard answers that on every compiler, because r8152.c includes <linux/phy.h> and <linux/mii.h> (lines 7-8) before compatibility.h (line 34) and those bring linkmode.h with them wherever it exists. Do not convert this to __has_include(): that was the first attempt and it broke the two rows it was meant to cover (CI run 49235701063). Linaro 4.8, which builds the armv7 row, cannot parse '__has_include(<...>)' inside an #if expression at all ('missing binary operator before token \"(\"'), so guarding it with 'defined(__has_include) ||' does not help - the whole expression is still parsed. And the arm64 SDK, Linaro GCC 5.3-2016.02 (measured banner, and the same gcc QNAP's own CONFIG_CC_VERSION_TEXT for TS-X35EU reports), does not implement the predicate either, so on QNAP 4.14 the guard evaluated to 'define them' and the redefinition came straight back. A desktop gcc-13 test passes in both directions regardless, which is exactly why the mistake survived local checking: only a matrix build can tell this. linkmode_mod_bit() stays outside the guard on purpose: QNAP's backported header has set/clear/change/test but not mod_bit."
+      "notes": "The predicate is header presence, not a version range, on purpose: the only reason the version guard can be wrong is vendor backporting, and 'did the kernel provide this header' is the question actually being asked - its include guard answers that on every compiler, because r8152.c includes <linux/phy.h> and <linux/mii.h> (lines 7-8) before compatibility.h (line 34) and those bring linkmode.h with them wherever it exists. Do not convert this to __has_include(): that was the first attempt and it broke the two rows it was meant to cover (CI run 49235701063). Linaro 4.8, which builds the armv7 row, cannot parse '__has_include(<...>)' inside an #if expression at all ('missing binary operator before token \"(\"'), so guarding it with 'defined(__has_include) ||' does not help - the whole expression is still parsed. The arm64 SDK, Linaro GCC 5.3-2016.02 (measured banner, and the compiler CONFIG_CC_VERSION_TEXT names for TS-X35EU), does implement the predicate, so the 4.14.24 half of that failure was not a missing predicate; the include-guard form is the variant CI has shown green on both rows, so do not swap it back without a matrix build. A desktop gcc-13 test passes in both directions regardless, which is exactly why the mistake survived local checking: only a matrix build can tell this. linkmode_mod_bit() stays outside the guard on purpose: QNAP's backported header has set/clear/change/test but not mod_bit."
     }
   ]
 }

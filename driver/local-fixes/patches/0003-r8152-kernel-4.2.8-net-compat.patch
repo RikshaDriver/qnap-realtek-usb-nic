@@ -1,18 +1,23 @@
 # local-fix: kernel-4-2-8-net-compat
 # file:    r8152.c
 # why:     The vendor drop uses three kernel APIs that QNAP's 4.2.8 armv7 tree
-#          (TS-X31X, the armv7 build target) does not have: netif_trans_update()
-#          (Linux 4.7), skb_queue_len_lockless() (4.16) and in_compat_syscall()
-#          (4.7). All three fail with -Werror=implicit-function-declaration.
-#          Wrap each call site in a version guard; below the threshold use the
-#          pre-4.7 equivalents (dev->trans_start = jiffies, skb_queue_empty,
-#          compat=false). compat_ptr()/struct compat_ifreq sit inside the same
-#          guard because in_compat_syscall() and compat_ptr() are both <4.7.
+#          (platform config TS-X41, the armv7 build target) does not have:
+#          netif_trans_update() (Linux 4.7), skb_queue_len_lockless() (5.6)
+#          and in_compat_syscall() (4.6). The QNAP 4.2.8 tree treats an
+#          implicit function declaration as an error, so the build stops
+#          there; on a tree that only warns, the module builds and insmod
+#          fails on the unknown symbol instead. Wrap each call site in a
+#          version guard; below the threshold use the period-correct
+#          equivalents (dev->trans_start = jiffies, skb_queue_empty,
+#          compat=false). compat_ptr() sits inside the same guard because on
+#          arm asm/compat.h only provides it with CONFIG_COMPAT set; struct
+#          compat_ifreq is mainline (2.6.x era, not a QNAP backport) and is
+#          only reachable from the compat branch.
 # anchors: tx_submit++ (both call sites), WARN_ON on tx_queue, rtltool_ioctl()
 # notes:   QNAP 4.2.8 is NOT plain upstream 4.2.8: it carries QND_* backports,
 #          but not these netdev APIs, so the guards are still needed. compat is
-#          forced false below 4.7 regardless of CONFIG_COMPAT because a 32-bit
-#          kernel never takes the 32-bit-compat path. Keep the >=-threshold
+#          forced false outside the guard regardless of CONFIG_COMPAT because a
+#          32-bit kernel never takes the 32-bit-compat path. Keep the guarded
 #          branch byte-identical to upstream for low-fuzz replays.
 diff --git a/r8152.c b/r8152.c
 --- a/r8152.c
@@ -35,10 +40,10 @@ diff --git a/r8152.c b/r8152.c
  		tp->tx_submit++;
 @@ -4473,3 +4481,10 @@ static int rtl_enable(struct r8152 *tp)
  
-+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
  	WARN_ON(skb_queue_len_lockless(&tp->tx_queue));
 +#else
-+	/* pre-4.16 has no lockless qlen accessor; this queue is expected to be
++	/* pre-5.6 has no lockless qlen accessor; this queue is expected to be
 +	 * idle here, so the plain accessor answers the same question.
 +	 */
 +	WARN_ON(!skb_queue_empty(&tp->tx_queue));
@@ -56,17 +61,17 @@ diff --git a/r8152.c b/r8152.c
  	usb_make_path(tp->udev, info->bus_info, sizeof(info->bus_info));
 @@ -32611,4 +32631,13 @@ static int rtltool_ioctl(struct r8152 *tp, struct ifreq *ifr)
  	int	ret;
-+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,7,0) && IS_ENABLED(CONFIG_COMPAT)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,6,0) && IS_ENABLED(CONFIG_COMPAT)
  	bool    compat = in_compat_syscall();
 +#else
-+	/* No generic in_compat_syscall() before 4.7, and the QNAP armv7 4.2.8
++	/* No generic in_compat_syscall() before 4.6, and the QNAP armv7 4.2.8
 +	 * kernel has CONFIG_COMPAT unset: a 32-bit kernel cannot receive
 +	 * 32-bit-compat syscalls, so the compat branch can never trigger.
 +	 */
 +	bool    compat = false;
 +#endif
  
-+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,7,0) && IS_ENABLED(CONFIG_COMPAT)
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,6,0) && IS_ENABLED(CONFIG_COMPAT)
  	if (compat) {
 @@ -32619,2 +32648,5 @@ static int rtltool_ioctl(struct r8152 *tp, struct ifreq *ifr)
  	}

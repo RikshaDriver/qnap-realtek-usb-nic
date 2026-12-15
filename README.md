@@ -31,11 +31,11 @@ because one is not enough:
 | --- | --- | --- | --- |
 | `4.2.8` | `armv7-4k` | Alpine armv7 with 4 KB pages — TS-431P (the verified box); same ABI: platform configs QB-103, TS-X41 | verified-on-device¹ |
 | `4.2.8` | `aarch64-4k` | arm64 on 4 KB pages — platform configs TS-X28A, TS-XA28A | built-only¹ |
-| `4.2.8` | `aarch64-64k` | arm64 on 64 KB pages — TS-X32 (Alpine AL324 class, the TS-x32PX boxes; QNAP documents the TS-932PX as running with 64 KB pages), TS-X35A | built-only¹ |
+| `4.2.8` | `aarch64-64k` | arm64 on 64 KB pages — TS-X32 (Alpine AL324 class; QNAP documents the TS-932PX as running with 64 KB pages and it is the only SKU this row claims), TS-X35A | built-only¹ |
 | `4.14.24-qnap` | `aarch64-64k` | the arm64 4.14 line — platform config TR-XX | built-only¹ |
 | `5.10.60-qnap` | `aarch64-4k` | arm64 QTS 5.x on 4 KB pages — TS-X16, TS-X33, TS-X42 | built-only¹ |
 | `5.10.60-qnap` | `aarch64-64k` | arm64 QTS 5.x on 64 KB pages — TS-X35EU | built-only¹ |
-| `5.10.60-qnap` | `x86_64-4k` | x86_64 QTS 5.x — 41 platform configs in the QTS 5.2.3 GPL drop (TS-X51/X53/X63/X71–X90 class, HS-251, Mustang-200, QGD switches) | built-only¹ |
+| `5.10.60-qnap` | `x86_64-4k` | x86_64 QTS 5.x — 41 platform configs in the QTS 5.2.3 GPL drop (TS-X51/X51A/X53*/XA* class, TS-x64, TS-x64U, TS-x73U and TS-x78U families, HS-251, Mustang-200, QGD switches) | built-only¹ |
 | `6.6.32-qnap` | `x86_64-4k` | QuTS hero h6.0.0 x86_64 | built-only¹ |
 
 ¹ Read the row's `status` + `deviceEvidence` in [`matrix.json`](matrix.json) —

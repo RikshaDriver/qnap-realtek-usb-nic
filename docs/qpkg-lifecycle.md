@@ -113,7 +113,7 @@ Consequence: every QTS upgrade that changes the kernel just makes `start` print
 v1 ships **unsigned**: community QPKGs cannot get a QNAP cert without the
 signing service. Users must enable "Allow installation of applications without
 a valid digital signature" (App Center → settings). The `install/manual install`
-flow and this setting are stable across QTS 4.3.5→6.x. If signing matters
+flow and this setting are the install contract the package declares: QTS_MINI_VERSION 4.5.0 to QTS_MAX_VERSION 6.9.9 in package/qpkg.cfg. 4.3.5 has never been tested here. If signing matters
 later, `qbuild` already leaves space for a signature in its QDK area — the
 change is keys + CI, not layout.
 

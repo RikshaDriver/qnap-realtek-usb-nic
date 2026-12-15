@@ -108,7 +108,7 @@ kernel+arch:
 
 `TS-X32` is the TS-932PX the FAQ is about: `CONFIG_ARM64_64K_PAGES=y`, matching
 QNAP's answer independently. So `uname -r` `4.2.8` alone covers at least four
-ABIs - armv7/4KB, armv7/32KB, arm64/64KB and x86_64/4KB - and only the arch
+ABIs - armv7/4KB, armv7/32KB, arm64/4KB and arm64/64KB - and only the arch
 part of that fails loudly (`Exec format error`); page size does not.
 
 Ask the box, do not guess. QTS busybox has no `getconf` and no `od`, but

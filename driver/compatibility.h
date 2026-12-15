@@ -581,12 +581,17 @@
 	 * rather than guessing from the version: r8152.c pulls in <linux/phy.h>
 	 * and <linux/mii.h> (lines 7-8) well before compatibility.h (line 34),
 	 * and those bring linkmode.h with them on every tree that has it. Both
-	 * spellings are tested because QNAP's backport guards on __LINKMODE_H
-	 * where upstream guards on __LINUX_LINKMODE_H. __has_include() is
-	 * deliberately not used: the Linaro 4.8 that builds the armv7 row cannot
-	 * parse it inside an #if expression ("missing binary operator before
-	 * token") and the Linaro 5.3 arm64 SDK does not implement it at all,
-	 * which is how the first attempt at this broke both rows.
+	 * spellings are tested: upstream and the QNAP backport both guard on
+	 * __LINKMODE_H (checked against v4.20, v5.10 and v6.6), so
+	 * __LINUX_LINKMODE_H is the belt-and-braces half in case a vendor tree
+	 * names it the other way. __has_include() is deliberately not used: the
+	 * Linaro 4.8 that builds the armv7 row cannot parse it inside an #if
+	 * expression ("missing binary operator before token"), which is what
+	 * broke that row first. The arm64 SDK, Linaro GCC 5.3-2016.02, does
+	 * implement the predicate, so the 4.14.24 half of that failure was not
+	 * a missing predicate - the include-guard form is the variant CI has
+	 * shown green on both rows, so do not swap it back without a matrix
+	 * build.
 	 */
 #if !defined(__LINKMODE_H) && !defined(__LINUX_LINKMODE_H)
 	static inline void linkmode_set_bit(int nr, volatile unsigned long *addr)

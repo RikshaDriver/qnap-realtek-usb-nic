@@ -58,7 +58,11 @@ bash scripts/refresh-patches.sh <ABSOLUTE pristine drop>  # rebuild patch contex
   Linaro GCC 4.8 (armv7) and 5.3-2016.02 (arm64): 4.8 cannot parse the predicate
   inside an `#if` (`missing binary operator before token "("`, and a
   `defined(__has_include)` disjunct does not save you because the expression is
-  parsed anyway) and 5.3 does not implement it. Probe header presence through the
+  parsed anyway). 5.3 *does* implement it - the GCC 5 release notes add
+  `__has_include` and `__has_include_next` - so the arm64 4.14.24 half of that
+  first attempt was not a missing predicate, and the log that showed what it
+  actually was (CI run 49235701063) has since been deleted, so do not relitigate
+  it from memory. Probe header presence through the
   kernel header's own include guard instead - see fix
   `linkmode-bitops-kernel-header-provided`. A desktop gcc gets this wrong in both
   directions: only a matrix build catches it.

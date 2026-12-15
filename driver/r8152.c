@@ -4479,10 +4479,10 @@ static int rtl_enable(struct r8152 *tp)
 
 	ret = rxdy_gated_en(tp, false);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,16,0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(5,6,0)
 	WARN_ON(skb_queue_len_lockless(&tp->tx_queue));
 #else
-	/* pre-4.16 has no lockless qlen accessor; this queue is expected to be
+	/* pre-5.6 has no lockless qlen accessor; this queue is expected to be
 	 * idle here, so the plain accessor answers the same question.
 	 */
 	WARN_ON(!skb_queue_empty(&tp->tx_queue));
@@ -32629,17 +32629,17 @@ static int rtltool_ioctl(struct r8152 *tp, struct ifreq *ifr)
 	__le32	ocp_data;
 	void	*buffer;
 	int	ret;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,7,0) && IS_ENABLED(CONFIG_COMPAT)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,6,0) && IS_ENABLED(CONFIG_COMPAT)
 	bool    compat = in_compat_syscall();
 #else
-	/* No generic in_compat_syscall() before 4.7, and the QNAP armv7 4.2.8
+	/* No generic in_compat_syscall() before 4.6, and the QNAP armv7 4.2.8
 	 * kernel has CONFIG_COMPAT unset: a 32-bit kernel cannot receive
 	 * 32-bit-compat syscalls, so the compat branch can never trigger.
 	 */
 	bool    compat = false;
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,7,0) && IS_ENABLED(CONFIG_COMPAT)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4,6,0) && IS_ENABLED(CONFIG_COMPAT)
 	if (compat) {
 		struct compat_ifreq *ifr32 = (struct compat_ifreq *)ifr;
 		myptr = (struct rtltool_cmd *)compat_ptr(ifr32->ifr_data);
