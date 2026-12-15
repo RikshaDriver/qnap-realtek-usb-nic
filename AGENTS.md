@@ -123,6 +123,10 @@ bash scripts/refresh-patches.sh <ABSOLUTE pristine drop>  # rebuild patch contex
 - Workflows: `gh api`, never `curl api.github.com`.
 - `.qpkg` naming: `RealtekUSBNIC_<driver-version>-<N>.qpkg` (N = tag `rN` /
   run number); per-kernel zips keep gist naming `r8152_v<ver>_<releaseLabel>.zip`.
+  `releaseLabel` starts with the firmware line the module is built for
+  (`QTS-<major>.x`, `QuTS-hero-h<major>.<minor>`), so a module for a QTS 6
+  kernel is authored as `QTS-6.x_...` in matrix.json rather than shipped under
+  a 5.x label it does not belong to.
 - **No lab identifying data in committed files.** Real LAN addresses, burned-in
   MACs, hostnames, serials, local paths: the repo is public. Docs and evidence
   use a different private range (`10.0.1.0/24`, last octets stable: `.10` NAS
