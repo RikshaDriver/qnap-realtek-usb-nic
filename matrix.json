@@ -173,10 +173,115 @@
           "notes": "The .modinfo alias lines are not emitted in a stable order between builds, so compare that section as a set, never textually. The performance findings for this box (TX is a function of free CPU on the single core owning the xhci interrupt; a dead-TX state in which carrier still reads 2500/full) are in docs/performance.md, not here."
         }
       ],
-      "_todo": "What is missing here is ROWS, not package reach: the QPKG is universal (one generic payload, the loader picks modules/$(uname -r)/$(abiKey)/ and keeps the stock driver on a miss), this row just proves armv7-4k. Rows still to cut, each with its own abi block, all measured from the 5.2.3 GPL scan of 2026-12-14: (1) armv7-32k for kernel_cfg TS-X31X/TS-X31P2/TS-X35/TS-531P (TS-431P2, TS-231P2 and friends) - ONE row covers all four because their configs are ABI-identical to each other, and this direction is the silent one: the 4KB/HIGHMEM=n module loads there without complaining and misparses skbs (MAX_SKB_FRAGS 17 vs 16). (2) aarch64-4k and aarch64-64k for linux-4.2 (TS-X28A/TS-XA28A at 4KB; TS-X32 - the TS-932PX QNAP confirmed at 64 KB in a 2026-12-07 FAQ - and TS-X35A at 64KB, but those two differ in PREEMPT too, so they may be two rows with different vermagic). (3) aarch64-4k for linux-5.10 (TS-X16/TS-X33/TS-X42, CONFIG_GCC_VERSION=40902) and aarch64-64k (TS-X35EU, 50301). (4) x86_64-4k for linux-4.14.24-qnap (TS-X53E, TS-X64). Every one of them starts at built-only and needs scripts/capture-device-profile.sh from a real box of that family (it prints KernelPageSize, the /proc/config.gz ABI flags and the stock module's page_address reference count) before its status can rise; an arm64 row also needs a pinned aarch64 cross toolchain of the matching era, because the Linaro 4.8 pinned here is 32-bit ARM only. One trap the scan exposed: kernel_cfg/TS-X31P2 is 4KB+HIGHMEM=y in the 5.0.0 drop but 32KB+HIGHMEM=y in 5.2.3, so even a platform CODE does not pin an ABI across firmware generations - always re-key from the device's own /proc/config.gz. Done 2026-12-14, so it is no longer on this list: the abi block above, scripts/abi.py gating the chosen kernel_cfg against it at bake time, the ABI in the payload path (modules/<kernelrelease>/<abiKey>/) instead of modules/<kernelrelease>/, and RealtekUSBNIC.sh recomputing the key on the box (uname -m + KernelPageSize from /proc/self/smaps, because QTS busybox has no getconf - measured) and refusing rather than guessing.",
+      "_todo": "What is missing here is ROWS, not package reach: the QPKG is universal (one generic payload, the loader picks modules/$(uname -r)/$(abiKey)/ and keeps the stock driver on a miss), this row just proves armv7-4k. Rows still to cut, each with its own abi block, all measured from the 5.2.3 GPL scan of 2026-12-14: (1) armv7-32k for kernel_cfg TS-X31X/TS-X31P2/TS-X35/TS-531P (TS-431P2, TS-231P2 and friends) - ONE row covers all four because their configs are ABI-identical to each other, and this direction is the silent one: the 4KB/HIGHMEM=n module loads there without complaining and misparses skbs (MAX_SKB_FRAGS 17 vs 16). (2) aarch64-4k and aarch64-64k for linux-4.2 (TS-X28A/TS-XA28A at 4KB; TS-X32 - the TS-932PX QNAP confirmed at 64 KB in a 2026-12-07 FAQ - and TS-X35A at 64KB, but those two differ in PREEMPT too, so they may be two rows with different vermagic). (3) aarch64-4k for linux-5.10 (TS-X16/TS-X33/TS-X42, CONFIG_GCC_VERSION=40902) and aarch64-64k (TS-X35EU, 50301). (4) x86_64-4k for linux-4.14.24-qnap, re-justified 2026-12-15 and NOT for the two platforms first named here. The GPL fact holds up: linux-4.14-x86_64.config exists for exactly TS-X53E and TS-X64 in the 5.2.3 drop (header '# Linux/x86_64 4.14.24 Kernel Configuration', CONFIG_X86_64=y, CONFIG_LOCALVERSION=\"-qnap\"), and both platforms also ship a linux-5.10-x86_64.config. What did not hold up is the inference from that file to the firmware: QNAP's own Kernel List puts TS-253E/TS-453E and the whole TS-x64 / TS-x64U range on 5.10.60-qnap, and no field capture shows one of them on 4.14.24, so a TS-464 or TS-453E is covered by the x86_64-5.10.60-qnap row, not by a new one. The population that genuinely runs 4.14.24-qnap is QTS 4.5.x / QuTS hero h4.5.x era x86_64 hardware left on that firmware (TS-x51+, TS-x53B, TS-x73/73A, TS-x873A, TVS-x71/72 - uname captures in the 2026-12-15 research notes), and the row would not be cosmetic for them: QNAP's in-tree r8152 on 4.14.24 is v1.x with no RTL8156 support at all, so a 2.5GbE dongle there has no vendor driver either way. It still ranks below every arm row, because that population is two OS generations behind by choice and every one of those models has an official QNAP update to 5.10.60, which the package already carries. Every one of them starts at built-only and needs scripts/capture-device-profile.sh from a real box of that family (it prints KernelPageSize, the /proc/config.gz ABI flags and the stock module's page_address reference count) before its status can rise; an arm64 row also needs a pinned aarch64 cross toolchain of the matching era, because the Linaro 4.8 pinned here is 32-bit ARM only. One trap the scan exposed: kernel_cfg/TS-X31P2 is 4KB+HIGHMEM=y in the 5.0.0 drop but 32KB+HIGHMEM=y in 5.2.3, so even a platform CODE does not pin an ABI across firmware generations - always re-key from the device's own /proc/config.gz. Done 2026-12-14, so it is no longer on this list: the abi block above, scripts/abi.py gating the chosen kernel_cfg against it at bake time, the ABI in the payload path (modules/<kernelrelease>/<abiKey>/) instead of modules/<kernelrelease>/, and RealtekUSBNIC.sh recomputing the key on the box (uname -m + KernelPageSize from /proc/self/smaps, because QTS busybox has no getconf - measured) and refusing rather than guessing.",
       "_evidence": [
         "https://gist.github.com/RikshaDriver/0388ba3f38f89eb975ebb0b915860ec2 (proven recipe, TS-431P)",
         "https://forum.qnap.net.pl/llms/guidelines.md (firmware -> kernel mapping)"
+      ]
+    },
+    {
+      "id": "armv7-4.2.8-alpine-32k",
+      "arch": "arm",
+      "crossCompile": "arm-linux-gnueabihf-",
+      "releaseLabel": "QTS-5.x_linux-4.2_arm7_32_32k",
+      "qdkArch": "arm-x41",
+      "qdkArchEvidence": "Same string as the armv7-4.2.8-alpine row and the same reasoning: QDK qinstall.sh assign_arch maps uname -m armv7l to arm-x41, and the arm-x31 payload header rejects ARM_AL (Annapurna Alpine) platforms - these boxes are Alpine too, so arm-x41 is the only QDK arch that fits them. Not re-measured on a 32 KB-page box, because there is no such box in the lab; see docs/references/qdk-notes.md.",
+      "kernelrelease": "4.2.8",
+      "abi": {
+        "arch": "armv7",
+        "pageSizeKb": 32,
+        "unameM": "armv7l",
+        "payloadKey": "armv7-32k",
+        "note": "The other half of the 4.2.8 armv7 ABI split, taken from the QTS 5.2.3 GPL kernel_cfg scan of 2026-12-14: kernel_cfg TS-X31X, TS-X31P2, TS-X35 and TS-531P all carry CONFIG_ARM_PAGE_SIZE_32KB=y, CONFIG_ARM_PAGE_SIZE_LARGE_SHIFT=15 and CONFIG_HIGHMEM=y, and those four are identical to each other in every ABI-relevant flag, so ONE row covers all four. Both differences are ABI, not performance. At 32 KB pages MAX_SKB_FRAGS is clamped to 16 where the 4 KB build gets 17, so sizeof(skb_shared_info) and the address skb_shinfo() computes move - a 4 KB module loaded on a 32 KB kernel passes vermagic, loads without complaint and then misparses skbs, which is the silent direction and the reason this row exists. With HIGHMEM=y, page_address is a real function exported from mm/highmem.c (HASHED_PAGE_VIRTUAL) instead of a macro over lowmem_page_address, which is exactly what killed r14 ('Unknown symbol page_address') on this class of box and what makes the other direction loud. Enforced twice as everywhere else: scripts/abi.py gate runs inside prepare-kernel-tree.sh, so the image bake fails if the chosen kernel_cfg disagrees with this block, and package/shared/RealtekUSBNIC.sh recomputes the key on the box from uname -m plus KernelPageSize. NOT device-verified: keyed entirely from QNAP's published configs and the flag diff that separated the two families."
+      },
+      "vermagic": "4.2.8 SMP mod_unload ARMv7 p2v8",
+      "vermagicProvenance": "Inferred, not measured. vermagic carries kernelrelease, SMP/PREEMPT/mod_unload and the ARMv7 p2v8 tag, and no page-size or HIGHMEM field, so the string measured on the 4 KB Alpine box (see the armv7-4.2.8-alpine row, where it is backed by a real -ENOEXEC-vs-symbol-resolution distinction) is the string expected here. It is pinned rather than left blank on purpose: the build records its own vermagic into build-info.json and scripts/verify-artifacts.sh compares it against this pin, so a build that turns out to differ goes red instead of shipping a guess. No device has confirmed it.",
+      "make": {
+        "arch": "arm",
+        "crossCompile": "arm-linux-gnueabihf-",
+        "extra": [
+          "CONFIG_CTAP_SHORT=ON"
+        ]
+      },
+      "flags": {
+        "extraCflags": "-O2",
+        "ctapShort": "ON"
+      },
+      "image": "ghcr.io/rikshadriver/qnap-realtek-usb-nic/build-env:armv7-4.2.8-alpine-32k",
+      "kernel": {
+        "mode": "tarballs",
+        "name": "QTS_Kernel_5.2.3.20250218.tar.gz",
+        "parts": [
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.0.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.0.tar.gz/download?viasf=1"
+            ],
+            "sha256": "9b980d20545a6cd936f39a1da5f445e648c0abd8a9f9de8e29699911265e788e",
+            "shaProvenance": "measured sha256 of the actual downloads.sourceforge.net stream, 2026-12-14 (same archive as the x86_64-5.10.60-qnap row, fetch-verified green in CI)"
+          },
+          {
+            "name": "QTS_Kernel_5.2.3.20250218.1.tar.gz",
+            "urls": [
+              "https://downloads.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://master.dl.sourceforge.net/project/qosgpl/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz",
+              "https://sourceforge.net/projects/qosgpl/files/QNAP%20NAS%20GPL%20Source/QTS%205.2.3/QTS_Kernel_5.2.3.20250218.1.tar.gz/download?viasf=1"
+            ],
+            "sha256": "078a7c53a77fa3fd0541ca4420d94a1caa6460777eca0b8c8ebc989dd8f4d484"
+          }
+        ],
+        "extract": {
+          "include": "GPL_QTS/src/linux-4.2",
+          "treePath": "GPL_QTS/src/linux-4.2"
+        },
+        "cfg": {
+          "include": "GPL_QTS/kernel_cfg",
+          "path": "GPL_QTS/kernel_cfg/TS-X31X/linux-4.2-arm.config",
+          "cfgNote": "Chosen by ABI, not by name. Same GPL drop, same GPL_QTS/src/linux-4.2 tree and same kernelrelease 4.2.8 as the armv7-4.2.8-alpine row; only the platform config differs. Of the six linux-4.2-arm configs in the QTS 5.2.3 drop, four are the 32 KB-page HIGHMEM=y family (TS-X31X, TS-X31P2, TS-X35, TS-531P) and two are 4 KB/HIGHMEM=n (TS-X41, QB-103). TS-X31X is named as the head of the 32 KB family; this row claims an ABI, not that any specific SKU boots this file. Recorded trap: kernel_cfg/TS-X31P2 is 4KB+HIGHMEM=y in the 5.0.0 drop and 32KB+HIGHMEM=y in 5.2.3, so a platform code does not pin an ABI across GPL generations - key a real box from its own /proc/config.gz (scripts/capture-device-profile.sh), never from its name."
+        },
+        "configTweaks": [],
+        "configNote": "No tweaks, deliberately: kernel_cfg/TS-X31X already ships CONFIG_ARM_PAGE_SIZE_32KB=y and CONFIG_HIGHMEM=y, which is the whole reason the row exists, and scripts/abi.py gate re-derives the abiKey from the prepared .config during the image bake and fails the bake unless it comes out armv7-32k. HIGHMEM=y is the axis where both mistakes are loud: a module built here does not link on a HIGHMEM=n kernel either, because page_address stops existing as a symbol. Page size is the opposite axis - wrong page size loads silently - which is why the abiKey is carried in build-info.json next to the module and recomputed by the loader.",
+        "shaProvenance": "sha256 measured off the actual download streams 2026-12-14; one QTS 5.2.3 drop now feeds both QTS rows"
+      },
+      "toolchain": {
+        "mode": "tarball",
+        "name": "gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux",
+        "urls": [
+          "https://github.com/RikshaDriver/qnap-realtek-usb-nic/releases/download/toolchain-assets/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.bz2"
+        ],
+        "sha256": "174288d90d10474306cd96fb63895e47a3c3e3925b7f743a4779d77b58b1ea97",
+        "shaProvenance": "Same toolchain as the armv7-4.2.8-alpine row, copied not re-measured: Linaro 4.8-2013.10, the generation the 4.2.8 Alpine kernel was built with. Page size is a kernel config, not a toolchain property, so the same compiler serves both ABIs - but it is 32-bit ARM only, which is why a 4.2.8 aarch64 box needs its own row and never this one.",
+        "md5": "07bf50a5192b9bbee4814fbfa30fcdd0",
+        "md5Provenance": "measured on the same re-hosted .bz2; the historical launchpad pin (17ade555...) is the .xz variant of identical content",
+        "hostNotes": "32-bit x86 host binaries (ELF32 verified on the archive): the armv7 image installs dpkg --add-architecture i386 + libc6:i386 libstdc++6:i386 zlib1g:i386; unpacked to /opt/toolchain.",
+        "_retired": {
+          "urls": [
+            "https://releases.linaro.org/archive/13.10/components/toolchain/binaries/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.xz",
+            "https://launchpad.net/linaro-toolchain-binaries/trunk/2013.10/+download/gcc-linaro-arm-linux-gnueabihf-4.8-2013.10_linux.tar.xz"
+          ],
+          "md5": "17ade5558d9294cabb573b8b31f55b11"
+        }
+      },
+      "firmware": {
+        "qts": [
+          "4.5.x",
+          "5.0.x",
+          "5.1.x",
+          "5.2.x"
+        ],
+        "models": [
+          "TS-x31P2 class (kernel_cfg TS-X31P2) - TS-431P2, TS-231P2 and friends",
+          "TS-X31X / TS-X35 / TS-531P class boxes on the 32 KB-page HIGHMEM=y Alpine 4.2.8 build"
+        ],
+        "modelsNote": "Named from QNAP's kernel_cfg platform codes, not from hardware in the lab: the four 32 KB configs in the QTS 5.2.3 drop are TS-X31X, TS-X31P2, TS-X35 and TS-531P. Retail SKU names map onto those codes by naming convention (TS-431P2/TS-231P2 -> TS-X31P2 is the obvious case) and the drop's platform list is the authority, so this row promises an ABI and not a SKU list. The TS-X31P2 page-size change between the 5.0.0 and 5.2.3 drops is the reason that promise is written narrowly."
+      },
+      "status": "untested",
+      "_todo": "Built and packaged, but never booted: no 32 KB-page armv7 box is in the lab. The value of this row is protecting the silent direction, where the 4 KB/HIGHMEM=n module loads on a 32 KB kernel and corrupts skb handling instead of refusing. The first box whose loader reports abiKey armv7-32k converts this row into a measured claim: capture KernelPageSize, the HIGHMEM flag and the page_address entry from /proc/kallsyms with scripts/capture-device-profile.sh, then move the status as the evidence arrives. If that box reports 4 KB pages after all, delete this row rather than reconcile it - the 5.0.0-to-5.2.3 change in TS-X31P2 shows platform codes move under people's feet. Built for the first time on 2026-12-15, and its first artifact was wrong in a way no gate noticed: the row still carried the 4 KB image, so the build ran in the armv7-4.2.8-alpine tree (kernel_cfg TS-X41, 4 KB, HIGHMEM=n), produced a module byte-identical to the 4 KB one - same sha256, same srcversion - and uploaded it as modules/4.2.8/armv7-32k/r8152.ko with every gate green. build-target.sh had computed the truth and printed it as a WARNING. Three things changed so this cannot recur: the row now names its own image, scripts/matrix.py check rejects an image not tagged with its row id or shared by two rows, and the tree-vs-row ABI comparison is fatal in build-target.sh and re-checked in verify-artifacts.sh, because a payload path the loader trusts deserves a witness that is not the row itself.",
+      "_evidence": [
+        "QTS 5.2.3 GPL kernel_cfg scan 2026-12-14; the per-flag diff that separated the two 4.2.8 armv7 families is recorded in the abi.note and cfg.note of the armv7-4.2.8-alpine row",
+        "https://gist.github.com/RikshaDriver/0388ba3f38f89eb975ebb0b915860ec2 (proven recipe - for the 4 KB sibling row, NOT evidence for this one)"
       ]
     },
     {
@@ -843,7 +948,7 @@
           "TS-x73U family",
           "TS-x78U family"
         ],
-        "caveat": "Older x86_64 boxes are NOT assumed to be on 4.2.8: scanned 2026-12-14, neither the QTS 5.0.0 (42 configs) nor the QTS 5.2.3 (58 configs) GPL drop contains a linux-4.2-x86_64 kernel_cfg at all. What the drops do hold for x86_64 is linux-4.14-x86_64 (TS-X53E, TS-X64 -> kernelrelease 4.14.24-qnap, 4KB) and linux-5.10-x86_64 (41 platforms, incl. TS-X51/X51A/X53*/XA*, HS-251, Mustang-200, the QGD switches). So a TS-251-class box needs its own capture (uname -r + /proc/config.gz) before any row is promised to it - a kernel that is not in the payload gets 'no build for this kernel' and keeps the stock driver: never a wrong-net, never a broken boot."
+        "caveat": "Older x86_64 boxes are NOT assumed to be on 4.2.8: scanned 2026-12-14, neither the QTS 5.0.0 (42 configs) nor the QTS 5.2.3 (58 configs) GPL drop contains a linux-4.2-x86_64 kernel_cfg at all. What the drops do hold for x86_64 is linux-4.14-x86_64 (TS-X53E, TS-X64 -> kernelrelease 4.14.24-qnap, 4KB) and linux-5.10-x86_64 (41 platforms, incl. TS-X51/X51A/X53*/XA*, HS-251, Mustang-200, the QGD switches). So a TS-251-class box needs its own capture (uname -r + /proc/config.gz) before any row is promised to it - a kernel that is not in the payload gets 'no build for this kernel' and keeps the stock driver: never a wrong-net, never a broken boot. Corrected 2026-12-15 against QNAP's own Kernel List (qnap.com/en/release-notes/kernel): it names exactly two kernels today, 4.2.8 for ARM products and 5.10.60-qnap for every x86_64 product it covers, TS-253E / TS-453E and the TS-x64 / TS-x64U range included. So the presence of a 4.14.24 config for TS-X53E and TS-X64 is evidence QNAP still BUILDS that kernel, not evidence those SKUs BOOT it - and no field capture shows one on 4.14.24. Where 4.14.24-qnap x86_64 really lives is QTS 4.5.x / hero h4.5.x firmware, and the exit from it is documented: on TS-473A, 4.14.24-qnap on 4.5.2.1566 -> 5.10.42-qnap on 5.0.0.1716 -> 5.10.60-qnap on the 5.0.0 release. Two caveats on top of that: the Kernel List page is itself not current (no 6.6 rows, TS-564 and TS-472XT absent), so 'absent from the page' is weaker than 'listed under 5.10.60'; and TS-X53E's own linux-5.10-x86_64.config header says 5.10.39, not 5.10.60, so a GPL config header can lag the kernel QNAP actually ships - key a row from a device capture, not from a config header."
       },
       "status": "built-only",
       "_todo": "load-test on a TS-x64/x73U device, capture vermagic exactly",

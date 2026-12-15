@@ -24,10 +24,10 @@ armv7/32 KB, arm64/4 KB and arm64/64 KB.
 So we ship **one generic (shared-only) .qpkg** containing
 `modules/<kernelrelease>/<abiKey>/` for every matrix row, and the service script
 picks by `uname -r` + its own ABI probe (`uname -m`, plus `KernelPageSize` from
-`/proc/self/smaps` — QTS busybox has no `getconf`) at start. Today that is 8
-modules over 4 kernelreleases and 4 distinct abiKeys (`armv7-4k`, `aarch64-4k`,
-`aarch64-64k`, `x86_64-4k`); `python3 scripts/matrix.py summary` prints the
-current set and each row's status:
+`/proc/self/smaps` — QTS busybox has no `getconf`) at start. Today that is 9
+modules over 4 kernelreleases and 5 distinct abiKeys (`armv7-4k`, `armv7-32k`,
+`aarch64-4k`, `aarch64-64k`, `x86_64-4k`); `python3 scripts/matrix.py summary`
+prints the current set and each row's status:
 
 - no build for this kernel+ABI → log + stock driver stays (install still succeeds;
   better to have loaded nothing than to have loaded something wrong);

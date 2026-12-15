@@ -1,0 +1,41 @@
+# build-env: armv7 4.2.8, 32 KB pages + HIGHMEM (Annapurna Alpine, TS-X31X /
+# TS-X31P2 / TS-X35 / TS-531P class). Same Debian jessie host, same kernel
+# tarballs and same Linaro 4.8-2013.10 cross compiler as the 4 KB sibling
+# (Dockerfile.armv7-4.2.8-alpine): page size and HIGHMEM are kernel config, not
+# toolchain, so the only difference is the platform config the tree is prepared
+# with - GPL_QTS/kernel_cfg/TS-X31X/linux-4.2-arm.config per matrix.json.
+#
+# That difference is what this image exists to guarantee. prepare-kernel-tree.sh
+# runs scripts/abi.py gate against the row's abi block, so if the prepared
+# .config ever stops saying ARM_PAGE_SIZE_32KB=y + HIGHMEM=y the bake fails here
+# instead of producing a module that loads silently on a 32 KB kernel and
+# misparses skbs (MAX_SKB_FRAGS 16 vs 17).
+FROM debian:jessie
+
+# archive.debian.org re-signs jessie with its own key (unknown to this
+# image's keyring) and Valid-Until is long past -> trust the archive lines
+# explicitly. i386 multiarch: the 2013-era Linaro host binaries are ELF32.
+RUN set -eux; \
+    printf 'deb [trusted=yes] http://archive.debian.org/debian jessie main\ndeb [trusted=yes] http://archive.debian.org/debian-security jessie/updates main\n' > /etc/apt/sources.list; \
+    dpkg --add-architecture i386; \
+    apt-get -o Acquire::Check-Valid-Until=false update; \
+    apt-get install -y --no-install-recommends --allow-unauthenticated \
+      build-essential bc bison flex kmod cpio rsync xz-utils bzip2 \
+      curl ca-certificates python3 \
+      libc6:i386 libstdc++6:i386 zlib1g:i386; \
+    rm -rf /var/lib/apt/lists/*
+
+COPY matrix.json /opt/matrix.json
+COPY scripts /opt/scripts
+WORKDIR /opt
+
+# jessie's CA bundle predates ISRG Root X1 (SourceForge uses LE certs);
+# fetch verifies matrix.json's sha256 instead of relying on TLS.
+ENV R8152_INSECURE_TLS=1
+RUN bash /opt/scripts/fetch-target-artifacts.sh armv7-4.2.8-alpine-32k /opt \
+ && bash /opt/scripts/prepare-kernel-tree.sh armv7-4.2.8-alpine-32k \
+ && rm -rf /opt/archives /var/lib/apt/lists/*
+
+LABEL io.r8152.build-env="armv7-4.2.8-alpine-32k"
+# CI override: mount the checkout at /src (see scripts/build-target.sh)
+ENV R8152_KERNELDIR=/opt/kernel

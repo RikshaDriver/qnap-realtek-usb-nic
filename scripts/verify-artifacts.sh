@@ -55,6 +55,21 @@ want_ver = m["driver"]["version"]
 problems, notes = [], []
 if info.get("kernelrelease") != want_rel:
     problems.append("build-info kernelrelease %r != matrix %r" % (info.get("kernelrelease"), want_rel))
+# The payload path is a promise to the loader ("a <abiKey> box may insmod this"),
+# so it gets checked twice from two directions: against the row, and against the
+# kernel tree the build actually ran in - which the build image recorded for
+# itself. The second one is the witness that matters: the label and the row agree
+# by construction, so only the tree can catch a row built in the wrong image.
+want_abi = (row.get("abi") or {}).get("payloadKey")
+tree_abi = ((info.get("buildEnv") or {}).get("kernelConfig") or {}).get("abiDerived")
+if want_abi:
+    if info.get("abiKey") != want_abi:
+        problems.append("build-info abiKey %r != matrix %r" % (info.get("abiKey"), want_abi))
+    if tree_abi is None:
+        notes.append("build-env metadata has no abiDerived - artifact not cross-checked against its kernel tree")
+    elif tree_abi != want_abi:
+        problems.append("payload path says %s but the kernel tree it was built in was %s - a %s box "
+                        "would load a module compiled for a %s one" % (want_abi, tree_abi, want_abi, tree_abi))
 vm = info.get("vermagic") or ""
 if want_vm is None:
     notes.append("vermagic UNPINNED in matrix - actual: %r (pin it from a device capture)" % vm)

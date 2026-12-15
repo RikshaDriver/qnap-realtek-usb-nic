@@ -58,6 +58,7 @@ def check(matrix):
         problems.append("schemaVersion != %d" % SCHEMA_VERSION)
     seen = set()
     slots = {}
+    images = {}
     for row in rows(matrix):
         rid = row.get("id", "?")
         if rid in seen:
@@ -66,6 +67,26 @@ def check(matrix):
         for key in ("id", "arch", "kernelrelease", "status", "image", "firmware"):
             if key not in row:
                 problems.append("%s: missing key %s" % (rid, key))
+        # One row, one build-env image - and the row is the only place either
+        # consumer gets it from: build-env.yml bakes and pushes row["image"] for
+        # row["id"], and build-target.sh pulls row["image"] to build row["id"].
+        # A row that borrows another row's tag therefore (a) builds against a
+        # kernel tree with a different ABI and (b) republishes that content under
+        # the other row's tag, poisoning it too. Nothing else can see this: the
+        # armv7-32k row pointed at the 4 KB tag for one commit, built a module
+        # byte-identical to the 4 KB one, and passed every gate because vermagic
+        # carries no page size (abi.note). The tag equals the row id everywhere,
+        # so the invariant costs nothing to state.
+        image = row.get("image")
+        if isinstance(image, str) and image:
+            owner = images.setdefault(image, rid)
+            if owner != rid:
+                problems.append("%s: image %s is also row %s's image - one of the two is "
+                                "building against the wrong kernel tree, and the later bake "
+                                "overwrites the other's tag" % (rid, image, owner))
+            if not image.endswith(":" + rid):
+                problems.append("%s: image %r is not tagged with its own id (expected ...:%s)"
+                                % (rid, image, rid))
         # One kernelrelease can carry several ABIs (4.2.8 armv7 exists as 4KB
         # and 32KB pages, 4.2.8 arm64 as 4KB and 64KB) and vermagic tells you
         # none of it, so the payload path carries the abiKey:

@@ -197,7 +197,9 @@ any measurement under three runs is measuring noise.
 `RTL8152_MAX_TX 4 → 8` doubles the in-flight window for `4 × agg_buf_sz` = 64 KB
 of buffers (the per-slot buffer is allocated whether or not the scatter-gather
 path uses it, so 8 slots costs 64 KB on a 1 GB box). It is the change the
-mechanism above points at, it compiles for all eight matrix rows, and it is
+mechanism above points at, it compiled for all eight matrix rows then in the
+matrix (the `armv7-32k` row was cut later and that branch was never rebuilt for
+it), and it is
 carried as the registered local fix `tx-pipeline-depth-8` on branch
 `exp/tx-pipeline-depth` — **not merged, not in any release.**
 

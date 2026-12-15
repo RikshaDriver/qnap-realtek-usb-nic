@@ -81,8 +81,10 @@ bash scripts/refresh-patches.sh <ABSOLUTE pristine drop>  # rebuild patch contex
   hand. Its `CONFIG_CC_VERSION_TEXT` matches the drop's TS-X35EU config exactly —
   that match is the toolchain evidence, so do not swap the SDK for a distro gcc.
 - matrix.json holds every pin. `status` reflects evidence, not hope:
-  `built-only` < `toolchain-verified` < `device-verified` <
-  `verified-on-device`. Unpinned `vermagic` means "recorded, not gated yet".
+  `untested` < `built-only` < `toolchain-verified` < `device-verified` <
+  `verified-on-device`. A row keyed only from GPL configs, never built, is
+  `untested` - do not let a green-looking table outrun the evidence.
+  Unpinned `vermagic` means "recorded, not gated yet".
 - Build key is (kernel, **abi**, toolchain, config) — QTS versions are ranges in
   `firmware.qts`, not rows. `uname -r` is *not* the ABI: 4.2.8 arm exists as
   4KB/HIGHMEM=n and 32KB/HIGHMEM=y, 4.2.8 arm64 as 4KB and 64KB, and vermagic
@@ -99,6 +101,17 @@ bash scripts/refresh-patches.sh <ABSOLUTE pristine drop>  # rebuild patch contex
   from `/proc/self/smaps`; no `getconf` on QTS busybox) and refuses rather than
   guess. Per-kernel release zips stay flat (`modules/<kernelrelease>/`, one ABI
   per zip) because they are hand-drop-ins.
+- **One row, one build-env image, and the tag must equal the row id.** Both
+  consumers read `image` from the row - `build-env.yml` bakes and pushes it,
+  `build-target.sh` pulls it - so a borrowed tag builds against the wrong kernel
+  *and* overwrites the other row's image. `matrix.py check` enforces the tag;
+  `build-target.sh` aborts if the tree's `abiDerived` disagrees with the row's
+  `abiKey`, and `verify-artifacts.sh` re-checks the artifact against its build
+  tree, because the label and the row agree by construction. Not theoretical: the
+  `armv7-32k` row's first build ran in the 4 KB image, produced a module
+  byte-identical to the 4 KB one (same sha256, same srcversion), shipped it under
+  `modules/4.2.8/armv7-32k/` with every gate green, and the only trace was a
+  `WARNING` line - which is all that check used to be.
 - Pick the `kernel_cfg` config by the device's own `/proc/config.gz` and page
   size (`scripts/capture-device-profile.sh`), never by the SKU name — and never
   by a previous GPL drop either (TS-X31P2 changed page size between 5.0.0 and

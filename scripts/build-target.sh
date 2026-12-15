@@ -124,7 +124,21 @@ abi = rowj.get("abi") or {}
 abi_key = abi.get("payloadKey")
 derived = (env.get("kernelConfig") or {}).get("abiDerived")
 if abi_key and derived and derived != abi_key:
-    print("  WARNING: kernel tree in this image is %s but the matrix row pins %s" % (derived, abi_key))
+    # Fatal, and it earned that. This was a warning for exactly one commit, while
+    # the armv7-32k row still pointed at the 4 KB image: CI printed this line,
+    # went green, and uploaded a module byte-identical to the armv7-4k build
+    # (same sha256, same srcversion) under a modules/4.2.8/armv7-32k/ payload
+    # path. The label comes from the matrix row and the tree comes from the
+    # image, so a disagreement means the image is not this row's - which is the
+    # precise silent failure the payload path exists to prevent: a 32 KB box would
+    # have insmod'ed a 4 KB module and misparsed skbs, quietly.
+    sys.stderr.write(
+        "error: kernel tree in this image is %s but matrix row %s pins %s - that image is not "
+        "this row's build-env (fix the row's image field, or bake it with build-env.yml)\n"
+        % (derived, tid, abi_key))
+    raise SystemExit(1)
+elif abi_key and not derived:
+    print("  WARNING: image metadata has no abiDerived - tree vs row ABI not cross-checked")
 ci_commit = os.environ.get("SRC_COMMIT") or os.environ.get("GITHUB_SHA") or ""
 def probe(cmd):
     # sh() lets FileNotFoundError escape, and a build-env image is minimal: it
@@ -183,6 +197,12 @@ src = info["source"]
 print("  source    : %s via %s%s" % (src["commit"] or "unknown", src["namedBy"],
                                      " [dirty tree]" if src["dirty"] else ""))
 PYEOF
+  # No `set -e` here (the file runs `set -uo pipefail`), so the ABI/kernelrelease
+  # cross-check above has to be collected or its exit status is swallowed by the
+  # cp and echo that follow it - which is how a fatal ABI mismatch would go back
+  # to being a printed line nobody acts on.
+  rc=$?
+  [ "$rc" -eq 0 ] || { echo "error: build-info write / ABI cross-check failed for $ID (exit $rc)" >&2; return "$rc"; }
   cp "$ROOT/driver/50-usb-realtek-net.rules" "$out/" 2>/dev/null || true
   echo "  -> $out/r8152.ko"
 }
