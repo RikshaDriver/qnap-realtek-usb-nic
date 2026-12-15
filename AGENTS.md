@@ -21,7 +21,7 @@ re-apply fixes → build matrix → package → GitHub Release.
 | `package/` | ours | QPKG scaffold: `qpkg.cfg`, `package_routines`, `shared/RealtekUSBNIC.sh`, `icons/`. Busybox-sh, LF, no bashisms. |
 | `out/`, `dist/` | generated | Build artifacts (`out/<target>/r8152.ko` + `build-info.json`), release files. Never committed. |
 | `.github/` | ours | CI workflows, Copilot agent + skills + path instructions. |
-| `docs/` | ours | manual-build, testing-on-device, qpkg-lifecycle, upstream-sync, `references/qdk-notes.md` (QDK contract, read before touching `package/`). |
+| `docs/` | ours | manual-build, testing-on-device, qpkg-lifecycle, upstream-sync, `references/qdk-notes.md` (QDK contract, read before touching `package/`), `references/qnap-kernel-map.md` (model → firmware → kernel, with evidence grades — read before cutting a row). |
 
 ## The two gates
 
